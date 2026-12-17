@@ -7,11 +7,16 @@ import NavLayout from "@/app/(root)/components/NavLayout";
 import GalleryGrid, { preloadThumbnails } from "@/app/(root)/components/GalleryGrid";
 import AboutSection, { ABOUT_PHOTO } from "@/app/(root)/components/AboutSection";
 import ContactSection from "@/app/(root)/components/ContactSection";
-import { sectionHref, type GalleryView, type SectionView } from "@/lib/galleries";
+import SupportSection from "@/app/(root)/components/SupportSection";
+import { useVerticalSwipe } from "@/app/(root)/components/useVerticalSwipe";
+import { sectionHref, sectionOrder, type GalleryView, type SectionView } from "@/lib/galleries";
 
 export type GalleryImages = { bucket: string; keys: string[] };
 
 type HomeView = "carousel" | SectionView;
+
+// Swiping moves through these in turn: the carousel, then the nav top to bottom.
+const swipeOrder: HomeView[] = ["carousel", ...sectionOrder];
 
 type HomeContentProps = {
   carouselImages: CarouselSource[];
@@ -72,14 +77,25 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
     setPending(null);
   };
 
-  // Clicking a section opens it in the carousel's place; clicking it again
-  // brings the carousel back. The address follows, so a reload or shared link
-  // shows the same view.
-  const toggleSection = (section: SectionView) => {
-    const next: HomeView = target === section ? "carousel" : section;
+  // Switch, keeping the address in step so a reload or shared link shows the
+  // same view.
+  const show = (next: HomeView) => {
     goTo(next);
     window.history.replaceState(null, "", next === "carousel" ? "/" : sectionHref(next));
   };
+
+  // Clicking a section opens it in the carousel's place; clicking it again
+  // brings the carousel back.
+  const toggleSection = (section: SectionView) =>
+    show(target === section ? "carousel" : section);
+
+  // A swipe up on the trackpad (or the down arrow key) moves to the next
+  // section, a swipe down (or the up arrow) to the previous one, just as
+  // clicking them would. It stops at either end.
+  useVerticalSwipe((direction) => {
+    const next = swipeOrder[swipeOrder.indexOf(target) + direction];
+    if (next) show(next);
+  });
 
   const renderView = (v: HomeView) => {
     switch (v) {
@@ -89,6 +105,8 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
         return <AboutSection />;
       case "contact":
         return <ContactSection />;
+      case "support":
+        return <SupportSection />;
       case "commission":
         return <ContactSection variant="commission" />;
       default:

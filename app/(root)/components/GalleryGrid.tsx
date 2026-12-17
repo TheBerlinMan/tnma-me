@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { useImageZoom, ZoomOverlay } from "@/app/(root)/components/ImageZoom";
 import {
   sectionImageFallbackUrl,
@@ -15,21 +16,36 @@ const ROWS = 3;
 const CELL = 128;
 const GAP = 8; // Keep equal to --reel-gap in globals.css
 const HEIGHT = ROWS * CELL + (ROWS - 1) * GAP;
+const COLUMN = CELL + GAP; // one column plus the gap after it
+// Columns shown at once: six, fewer only where six don't fit.
+const MAX_COLUMNS = 6;
+// Six columns need 808px and the space beside the nav can be a pixel or two
+// short; up to this much is let overflow (clipped) rather than drop a column.
+const FIT_TOLERANCE = 8;
 // Roughly the first screenful: eight columns of three.
 export const FIRST_SCREEN_COUNT = ROWS * 8;
 // How far one arrow-key press moves the grid: three columns.
-const ARROW_STEP = (CELL + GAP) * 3;
+const ARROW_STEP = COLUMN * 3;
 
 /**
  * A horizontally scrolling grid of small images (a photography, drawings or
- * sewing gallery) that takes the carousel's place. Trackpad swipes, the mouse
- * wheel and the left/right arrow keys all move it sideways. Clicking an image
+ * sewing gallery) that takes the carousel's place. Sideways trackpad swipes
+ * and the left/right arrow keys move it sideways (an up/down swipe switches
+ * section; see useVerticalSwipe), and while there's more to the right, an
+ * arrow over the bottom-right image (veiled, so the photo shows through)
+ * moves it on a screenful. Clicking an image
  * grows it out of its cell to fill the grid's space; clicking it again (or
  * Escape) shrinks it back (see ImageZoom).
  */
 const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) => {
+  const outerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  // How many whole columns to show (up to six). Only whole columns, so the
+  // right edge is clean and the arrow sits exactly on the bottom-right cell.
+  const [columns, setColumns] = useState<number | null>(null);
+  // Whether there's more of the grid to the right (shows the arrow).
+  const [hasMore, setHasMore] = useState(false);
   // Images whose pre-generated thumbnail failed to load (uploaded since the
   // last `npm run images`); these fall back to resizing on demand.
   const [failedKeys, setFailedKeys] = useState<Set<string>>(() => new Set());
@@ -45,23 +61,38 @@ const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) =
       scrollerRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`) ?? null,
   });
 
-  // Sideways trackpad swipes scroll natively; turn vertical wheel movement
-  // into sideways movement too, until the grid reaches either end.
+  // Fit whole columns to the space available, and keep it fitted on resize.
+  useEffect(() => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    const fit = () =>
+      setColumns(
+        Math.min(MAX_COLUMNS, Math.max(1, Math.floor((outer.clientWidth + GAP + FIT_TOLERANCE) / COLUMN)))
+      );
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(outer);
+    return () => observer.disconnect();
+  }, []);
+
+  // Track whether anything is left to the right, as the grid scrolls or the
+  // number of visible columns changes.
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      const max = el.scrollWidth - el.clientWidth;
-      const atStart = el.scrollLeft <= 0;
-      const atEnd = el.scrollLeft >= max - 1;
-      if ((e.deltaY < 0 && atStart) || (e.deltaY > 0 && atEnd)) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+    const update = () => setHasMore(el.scrollLeft < el.scrollWidth - el.clientWidth - 1);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    return () => el.removeEventListener("scroll", update);
+  }, [columns, images.length]);
+
+  // The arrow: move on a screenful less one column, so the column under the
+  // arrow comes round to the left and the image it veiled shows clearly.
+  const nextScreen = () =>
+    scrollerRef.current?.scrollBy({
+      left: Math.max(1, (columns ?? 1) - 1) * COLUMN,
+      behavior: "smooth",
+    });
 
   // Left/right arrow keys scroll the grid, except while an image is open or
   // someone is typing.
@@ -93,60 +124,81 @@ const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) =
   const zoomKey = zoom ? images[zoom.index] : null;
 
   return (
-    <div ref={wrapperRef} className="relative" style={{ height: HEIGHT }}>
+    <div ref={outerRef} className="w-full">
       <div
-        ref={scrollerRef}
-        // overscroll-x-contain stops a swipe past the end from triggering the
-        // browser's back/forward gesture.
-        className="no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain"
-        style={{ height: HEIGHT }}
+        ref={wrapperRef}
+        className="relative"
+        style={{ height: HEIGHT, width: columns ? columns * COLUMN - GAP : "100%" }}
       >
         <div
-          className="grid grid-flow-col w-max"
-          style={{
-            gridTemplateRows: `repeat(${ROWS}, ${CELL}px)`,
-            gridAutoColumns: `${CELL}px`,
-            gap: GAP,
-          }}
+          ref={scrollerRef}
+          // overscroll-x-contain stops a swipe past the end from triggering the
+          // browser's back/forward gesture; the snap settles a scroll on a
+          // column edge, keeping the arrow lined up with a cell.
+          className="no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity"
+          style={{ height: HEIGHT }}
         >
-          {images.map((key, i) => (
-            <button
-              key={key}
-              type="button"
-              data-index={i}
-              onClick={() => open(i)}
-              aria-label={`Open image ${i + 1}`}
-              className="relative overflow-hidden rounded-sm bg-gray-100 cursor-pointer"
-            >
-              {/* A plain img with a fixed URL, so the copy fetched ahead of
-                  time (see preloadThumbnails) is reused as-is */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={failedKeys.has(key) ? thumbnailFallbackUrl(bucket, key) : thumbnailUrl(bucket, key)}
-                onError={() => markFailed(key)}
-                alt=""
-                width={CELL}
-                height={CELL}
-                loading={i < FIRST_SCREEN_COUNT ? "eager" : "lazy"}
-                decoding="async"
-                draggable={false}
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-            </button>
-          ))}
+          <div
+            className="grid grid-flow-col w-max"
+            style={{
+              gridTemplateRows: `repeat(${ROWS}, ${CELL}px)`,
+              gridAutoColumns: `${CELL}px`,
+              gap: GAP,
+            }}
+          >
+            {images.map((key, i) => (
+              <button
+                key={key}
+                type="button"
+                data-index={i}
+                onClick={() => open(i)}
+                aria-label={`Open image ${i + 1}`}
+                className="relative snap-start overflow-hidden rounded-sm bg-gray-100 cursor-pointer"
+              >
+                {/* A plain img with a fixed URL, so the copy fetched ahead of
+                    time (see preloadThumbnails) is reused as-is */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={failedKeys.has(key) ? thumbnailFallbackUrl(bucket, key) : thumbnailUrl(bucket, key)}
+                  onError={() => markFailed(key)}
+                  alt=""
+                  width={CELL}
+                  height={CELL}
+                  loading={i < FIRST_SCREEN_COUNT ? "eager" : "lazy"}
+                  decoding="async"
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {zoom && zoomKey && (
-        <ZoomOverlay
-          zoom={zoom}
-          total={images.length}
-          placeholderSrc={failedKeys.has(zoomKey) ? thumbnailFallbackUrl(bucket, zoomKey) : thumbnailUrl(bucket, zoomKey)}
-          src={failedLarge.has(zoomKey) ? sectionImageFallbackUrl(bucket, zoomKey) : sectionImageUrl(bucket, zoomKey)}
-          onSrcError={() => setFailedLarge((prev) => (prev.has(zoomKey) ? prev : new Set(prev).add(zoomKey)))}
-          close={close}
-        />
-      )}
+        {/* The arrow, over the bottom-right image behind a white veil so the
+            photo still shows through. */}
+        {hasMore && (
+          <button
+            type="button"
+            onClick={nextScreen}
+            aria-label="Show more"
+            className="absolute bottom-0 right-0 flex items-center justify-center rounded-sm bg-white/70 text-black transition-colors hover:bg-white/85 cursor-pointer"
+            style={{ width: CELL, height: CELL }}
+          >
+            <ArrowRight size={28} strokeWidth={1.25} aria-hidden="true" />
+          </button>
+        )}
+
+        {zoom && zoomKey && (
+          <ZoomOverlay
+            zoom={zoom}
+            total={images.length}
+            placeholderSrc={failedKeys.has(zoomKey) ? thumbnailFallbackUrl(bucket, zoomKey) : thumbnailUrl(bucket, zoomKey)}
+            src={failedLarge.has(zoomKey) ? sectionImageFallbackUrl(bucket, zoomKey) : sectionImageUrl(bucket, zoomKey)}
+            onSrcError={() => setFailedLarge((prev) => (prev.has(zoomKey) ? prev : new Set(prev).add(zoomKey)))}
+            close={close}
+          />
+        )}
+      </div>
     </div>
   );
 };

@@ -26,16 +26,19 @@ export const galleries: Record<GalleryView, Gallery> = {
 
 export const galleryViews = Object.keys(galleries) as GalleryView[];
 
-// Every nav section that opens in the carousel's place: About, Contact and
-// Commission, plus the galleries.
-export type InfoView = "about" | "contact" | "commission";
+// Every nav section that opens in the carousel's place: About, Contact,
+// Support and Commission, plus the galleries.
+export type InfoView = "about" | "contact" | "support" | "commission";
 export type SectionView = InfoView | GalleryView;
 
-const infoViews: InfoView[] = ["about", "contact", "commission"];
+const infoViews: InfoView[] = ["about", "contact", "support", "commission"];
 
 export const isSectionView = (value: unknown): value is SectionView =>
   typeof value === "string" &&
   (value in galleries || (infoViews as string[]).includes(value));
+
+/** Every section in nav order (top to bottom), for swiping through them. */
+export const sectionOrder: SectionView[] = [...infoViews, ...galleryViews];
 
 /** The landing page with a section already open. */
 export const sectionHref = (view: SectionView) => `/?view=${view}`;

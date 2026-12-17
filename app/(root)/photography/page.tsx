@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useCallback } from "react";
-import Image from "next/image";
+import R2Image from "../components/R2Image";
 import { useEffect, useState } from "react";
 import Lightbox from "../components/Lightbox";
 import ScrollToTop from "../components/ScrollToTop";
@@ -9,7 +9,7 @@ import ScrollToTop from "../components/ScrollToTop";
 const LazyImage = ({
   imageKey,
   index,
-  getImageUrl,
+  bucket,
   onLoad,
   isLoaded,
   onClick,
@@ -17,7 +17,7 @@ const LazyImage = ({
 }: {
   imageKey: string;
   index: number;
-  getImageUrl: (key: string) => string;
+  bucket: string;
   onLoad: (index: number) => void;
   isLoaded: boolean;
   onClick: () => void;
@@ -57,8 +57,9 @@ const LazyImage = ({
     >
       {isVisible ? (
         <>
-          <Image
-            src={getImageUrl(imageKey)}
+          <R2Image
+            bucket={bucket}
+            imageKey={imageKey}
             alt={`Photo ${index + 1}`}
             width={400}
             height={600}
@@ -110,12 +111,6 @@ const PhotographyPage = () => {
     loadFiles();
   }, []);
 
-  const getImageUrl = useCallback(
-    (key: string) => {
-      return `/api/image?key=${encodeURIComponent(key)}&bucket=${encodeURIComponent(BUCKET)}`;
-    },
-    []
-  );
 
   const handleImageLoad = useCallback((index: number) => {
     setLoadedImages((prev) => new Set([...prev, index]));
@@ -150,7 +145,7 @@ const PhotographyPage = () => {
             key={imageKey}
             imageKey={imageKey}
             index={index}
-            getImageUrl={getImageUrl}
+            bucket={BUCKET}
             onLoad={handleImageLoad}
             isLoaded={loadedImages.has(index)}
             onClick={() => openLightbox(index)}
@@ -170,7 +165,7 @@ const PhotographyPage = () => {
         selectedIndex={selectedIndex}
         onClose={closeLightbox}
         onNavigate={setSelectedIndex}
-        getImageUrl={getImageUrl}
+        bucket={BUCKET}
       />
 
       <ScrollToTop />

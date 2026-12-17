@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   color: #000000;
   background: #ffffff;
@@ -35,6 +40,58 @@ body {
 
 .fade-in {
   animation: fadeIn 1s ease-in;
+}
+
+/* Switching between the landing carousel and the nav sections: the
+   two sections move as one reel, the new one rising from below and pushing
+   the old one up and out, then slowing to a stop exactly in place (no
+   overshoot past the top, no bounce). Both keyframes use the same timing,
+   with the old section offset one full section height plus --reel-gap above
+   the new one, so they stay exactly that far apart the whole way (the same
+   8px as the gap between grid thumbnails). No blur or other filter, so the
+   images stay sharp while they move. The new section ends on `none` so no
+   transform is left on it afterwards (one would trap its full-screen image
+   viewer). */
+@keyframes slotOut {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(-100% - var(--reel-gap)));
+  }
+}
+
+@keyframes slotIn {
+  from {
+    transform: translateY(calc(100% + var(--reel-gap)));
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Same duration for both, so they stay in step. */
+.slot-out,
+.slot-in {
+  /* Keep equal to GAP in GalleryGrid.tsx */
+  --reel-gap: 8px;
+}
+
+.slot-out {
+  animation: slotOut 1000ms cubic-bezier(0.6, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+.slot-in {
+  animation: slotIn 1000ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+/* Scrollable, but without a visible scrollbar (like the carousel). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .hover-text-custom:hover {

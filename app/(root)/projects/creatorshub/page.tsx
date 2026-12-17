@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import R2Image from "../../components/R2Image";
 import { useEffect, useState } from "react";
 
 const IndexPage = () => {
@@ -28,11 +28,6 @@ const IndexPage = () => {
     loadFiles();
   }, []);
 
-  const getImageUrl = (key: string) => {
-    return `/api/image?key=${encodeURIComponent(
-      key
-    )}&bucket=${encodeURIComponent(BUCKET)}`;
-  };
 
   if (loading) {
     return (
@@ -58,8 +53,9 @@ const IndexPage = () => {
             key={index}
             className="bg-gray-100 rounded-sm overflow-hidden relative h-[235px] w-[235px]"
           >
-            <Image
-              src={getImageUrl(imageKey)}
+            <R2Image
+              bucket={BUCKET}
+              imageKey={imageKey}
               alt={`Photo ${index + 1}`}
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 25vw"

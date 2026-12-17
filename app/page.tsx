@@ -1,40 +1,49 @@
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { unstable_cache } from "next/cache";
 import { s3 } from "@/lib/utils";
-import HomeContent from "@/app/(root)/components/HomeContent";
+import imageVariants from "@/lib/image-variants.json";
+import { galleries, galleryViews, isSectionView, type GalleryView } from "@/lib/galleries";
+import HomeContent, { type GalleryImages } from "@/app/(root)/components/HomeContent";
 import type { CarouselSource } from "@/app/(root)/components/ArtCarousel";
 
 // Render per request so the carousel order reshuffles on every visit; the R2
-// listing itself is cached below, so no R2 round trip happens per view.
+// listings themselves are cached below, so no R2 round trip happens per view.
 export const dynamic = "force-dynamic";
 
 const MAX_CAROUSEL_IMAGES = 40;
 
-const artSources = [
-  { bucket: "myphotos", folder: "ilike1" },
-  { bucket: "myphotos", folder: "ilike2" },
-  { bucket: "myphotos", folder: "ilike3" },
-  { bucket: "myphotos", folder: "ilike4" },
-];
-
-const listCarouselImages = unstable_cache(
-  async (): Promise<CarouselSource[]> => {
-    const results = await Promise.all(
-      artSources.map(async ({ bucket, folder }) => {
-        const data = await s3.send(
-          new ListObjectsV2Command({ Bucket: bucket, Prefix: `${folder}/` })
-        );
-        return (data.Contents ?? [])
-          .map((obj) => obj.Key)
-          .filter((key): key is string => Boolean(key) && !key!.endsWith("/"))
-          .map((key) => ({ key, bucket }));
-      })
+/** Every file in one bucket folder, in R2's (alphabetical) order. */
+const listFolder = unstable_cache(
+  async (bucket: string, folder: string): Promise<string[]> => {
+    const data = await s3.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: `${folder}/` })
     );
-    return results.flat();
+    return (data.Contents ?? [])
+      .map((obj) => obj.Key)
+      .filter(
+        (key): key is string =>
+          Boolean(key) &&
+          !key!.endsWith("/") &&
+          !key!.startsWith(`${imageVariants.prefix}/`)
+      );
   },
-  ["carousel-image-list"],
+  ["r2-folder-list"],
   { revalidate: 3600 }
 );
+
+/** One gallery's images, folder by folder. An unreachable folder is left out. */
+async function listGallery(view: GalleryView): Promise<GalleryImages> {
+  const { bucket, folders } = galleries[view];
+  const lists = await Promise.all(
+    folders.map((folder) =>
+      listFolder(bucket, folder).catch((error) => {
+        console.error(`Error listing ${bucket}/${folder}:`, error);
+        return [] as string[];
+      })
+    )
+  );
+  return { bucket, keys: lists.flat() };
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const shuffled = [...arr];
@@ -45,18 +54,33 @@ function shuffle<T>(arr: T[]): T[] {
   return shuffled;
 }
 
-const Home = async () => {
-  let carouselImages: CarouselSource[] = [];
-  try {
-    carouselImages = shuffle(await listCarouselImages()).slice(
-      0,
-      MAX_CAROUSEL_IMAGES
-    );
-  } catch (error) {
-    console.error("Error loading carousel images:", error);
-  }
+const Home = async ({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) => {
+  const { view } = await searchParams;
+  const initialView = isSectionView(view) ? view : "carousel";
 
-  return <HomeContent carouselImages={carouselImages} />;
+  const lists = await Promise.all(galleryViews.map(listGallery));
+  const galleryImages = Object.fromEntries(
+    galleryViews.map((v, i) => [v, lists[i]])
+  ) as Record<GalleryView, GalleryImages>;
+
+  // The carousel shows a shuffled sample of the photographs; each gallery grid
+  // shows everything, in the same order as its own page.
+  const photos = galleryImages.photography;
+  const carouselImages: CarouselSource[] = shuffle(
+    photos.keys.map((key) => ({ key, bucket: photos.bucket }))
+  ).slice(0, MAX_CAROUSEL_IMAGES);
+
+  return (
+    <HomeContent
+      carouselImages={carouselImages}
+      galleries={galleryImages}
+      initialView={initialView}
+    />
+  );
 };
 
 export default Home;

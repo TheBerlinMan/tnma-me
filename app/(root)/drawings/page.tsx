@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import R2Image from "../components/R2Image";
 import { useEffect, useState, useCallback } from "react";
 import Lightbox from "../components/Lightbox";
 import ScrollToTop from "../components/ScrollToTop";
@@ -44,9 +44,6 @@ const DrawingsPage = () => {
     loadFiles();
   }, []);
 
-  const getImageUrl = useCallback((key: string) => {
-    return `/api/image?key=${encodeURIComponent(key)}&bucket=${encodeURIComponent(BUCKET)}`;
-  }, []);
 
   const handleImageLoad = useCallback((key: string) => {
     setLoadedImages((prev) => new Set([...prev, key]));
@@ -95,8 +92,9 @@ const DrawingsPage = () => {
                   onClick={() => openLightbox(images, index)}
                   className="bg-gray-100 rounded-sm overflow-hidden relative h-[200px] w-[142px] cursor-pointer group"
                 >
-                  <Image
-                    src={getImageUrl(imageKey)}
+                  <R2Image
+                    bucket={BUCKET}
+                    imageKey={imageKey}
                     alt={`${s.title} ${index + 1}`}
                     fill
                     sizes="142px"
@@ -121,7 +119,7 @@ const DrawingsPage = () => {
         selectedIndex={selectedIndex}
         onClose={closeLightbox}
         onNavigate={setSelectedIndex}
-        getImageUrl={getImageUrl}
+        bucket={BUCKET}
       />
 
       <ScrollToTop />

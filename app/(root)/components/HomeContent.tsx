@@ -1,109 +1,145 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import Header from "@/app/(root)/components/Header";
-import HoverItem from "@/app/(root)/components/HoverItem";
-import CollapsibleList from "@/app/(root)/components/CollapsibleList";
+import { useEffect, useState } from "react";
 import ArtCarousel, { type CarouselSource } from "@/app/(root)/components/ArtCarousel";
-import ContactModal from "@/app/(root)/components/ContactModal";
 import Icons from "@/app/(root)/components/Icons";
+import NavLayout from "@/app/(root)/components/NavLayout";
+import GalleryGrid, { preloadThumbnails } from "@/app/(root)/components/GalleryGrid";
+import AboutSection, { ABOUT_PHOTO } from "@/app/(root)/components/AboutSection";
+import ContactSection from "@/app/(root)/components/ContactSection";
+import { sectionHref, type GalleryView, type SectionView } from "@/lib/galleries";
 
-const workItems = [
-  { label: "Doma", info: "Founder · 2025 – Present · Cangalha, MG, BR" },
-  { label: "Candles by Studio Bara", info: "Production · 2025 – Present · New York, NY" },
-];
+export type GalleryImages = { bucket: string; keys: string[] };
 
-const pastWorkItems = [
-  { label: "Cigna / Evernorth", info: "Software Engineer · 2024 – 2026 · Morris Plains, NJ" },
-  { label: "MediaMath", info: "Financial Analyst · 2019 – 2021 · New York, NY" },
-  { label: "UBS", info: "PPNR Modeler · 2017 – 2019 · New York, NY" },
-];
+type HomeView = "carousel" | SectionView;
 
-// const websiteItems = [
-//   { label: "tnma.me", href: "https://tnma.me" },
-//   { label: "tnma.studio", href: "https://tnma.studio" },
-//   { label: "doma.studio", href: "https://doma.studio" },
-// ];
+type HomeContentProps = {
+  carouselImages: CarouselSource[];
+  /** Every image of each gallery, in gallery order. */
+  galleries: Record<GalleryView, GalleryImages>;
+  initialView: HomeView;
+};
 
-const degreeItems = [
-  { label: "M.Arch", info: "The Pratt Institute · 2022 · Brooklyn, NY", suffix: "(inc)" },
-  { label: "B.A. in Mathematics", info: "Pace University · 2018 · New York, NY" },
-];
+const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProps) => {
+  const [view, setView] = useState<HomeView>(initialView);
+  // The section on its way out, kept on screen while it rolls away.
+  const [leaving, setLeaving] = useState<HomeView | null>(null);
+  // No entrance animation on first load, only when switching.
+  const [switched, setSwitched] = useState(false);
+  // A section clicked while a switch is still moving. It runs when the current
+  // switch lands, rather than reversing the reel halfway (which made the two
+  // sections jump and trade places).
+  const [pending, setPending] = useState<HomeView | null>(null);
+  // Where the reel is headed once any queued switch has run.
+  const target = pending ?? view;
 
-const courseItems = [
-  { label: "Intro to Tailoring & Alterations", info: "Fashion Institute of Technology · 2026 · New York, NY" },
-  { label: "Software Engineering Bootcamp", info: "General Assembly · 2025 · Remote" },
-  { label: "Basic Jewelry Making", info: "Studio Jewelers Ltd. · 2023 · New York, NY" },
-  { label: "Intro to Furniture Making", info: "The DIY Joint · 2021 · Union City, NJ" },
-  { label: "Graphic Design", info: "School of Visual Arts · 2020 · Remote" },
-  { label: "Color Theory", info: "School of Visual Arts · 2020 · Remote" },
-];
+  // Once the page has settled, fetch the About photo and the first screenful
+  // of every gallery, so a section has its images the moment it rolls in
+  // instead of empty squares.
+  useEffect(() => {
+    const preload = () => {
+      new Image().src = ABOUT_PHOTO;
+      Object.values(galleries).forEach((g) => preloadThumbnails(g.bucket, g.keys));
+    };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(preload, 1500);
+    return () => clearTimeout(id);
+  }, [galleries]);
 
-const HomeContent = ({ carouselImages }: { carouselImages: CarouselSource[] }) => {
-  const [contactOpen, setContactOpen] = useState(false);
+  const startSwitch = (from: HomeView, next: HomeView) => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setLeaving(reducedMotion ? null : from);
+    setSwitched(!reducedMotion);
+    setView(next);
+  };
+
+  const goTo = (next: HomeView) => {
+    if (next === target) return;
+    if (leaving) {
+      // Mid-switch: remember it (or forget it, if that's where we're going anyway)
+      setPending(next === view ? null : next);
+      return;
+    }
+    startSwitch(view, next);
+  };
+
+  const onSwitchEnd = () => {
+    setLeaving(null);
+    if (pending && pending !== view) startSwitch(view, pending);
+    setPending(null);
+  };
+
+  // Clicking a section opens it in the carousel's place; clicking it again
+  // brings the carousel back. The address follows, so a reload or shared link
+  // shows the same view.
+  const toggleSection = (section: SectionView) => {
+    const next: HomeView = target === section ? "carousel" : section;
+    goTo(next);
+    window.history.replaceState(null, "", next === "carousel" ? "/" : sectionHref(next));
+  };
+
+  const renderView = (v: HomeView) => {
+    switch (v) {
+      case "carousel":
+        return <ArtCarousel images={carouselImages} />;
+      case "about":
+        return <AboutSection />;
+      case "contact":
+        return <ContactSection />;
+      case "commission":
+        return <ContactSection variant="commission" />;
+      default:
+        return <GalleryGrid bucket={galleries[v].bucket} images={galleries[v].keys} />;
+    }
+  };
+
+  // Keyed by view, so the outgoing section stays the same mounted component
+  // (keeping its scroll position) while it animates away.
+  const shown = leaving ? [leaving, view] : [view];
 
   return (
-  <div className="min-h-screen flex flex-col p-6 md:p-24">
-    <Header />
-    <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
-    <div className="flex-1">
-      <div className="flex flex-col gap-8 fade-in">
-        <div className="font-light">
-          <ArtCarousel images={carouselImages} />
-          <div className="flex flex-row justify-between mt-12">
-            <div className="flex flex-col gap-6 md:flex-row md:gap-20">
-            <div className="flex flex-col">
-              <div className="text-[0.95rem] font-medium mb-2">Art</div>
-              <Link href="/photography" className="hover:underline">
-                Photography
-              </Link>
-              <Link href="/drawings" className="hover:underline">
-                Drawings
-              </Link>
-              <Link href="/projects" className="hover:underline">
-                Sewing
-              </Link>
-            </div>
-            <div className="flex flex-col">
-              <div className="text-[0.95rem] font-medium mb-2">Software</div>
-              {/* {websiteItems.map((item) => (
-                <Link key={item.label} href={item.href} className="hover:underline group">
-                  <span className="hidden group-hover:inline text-gray-500 text-xs">https://www.</span>{item.label}
-                </Link>
-              ))} */}
-              <Link href="https://software.tnma.me" className="hover:underline">
-                View Portfolio
-              </Link>
-            </div>
-            <div className="flex flex-col">
-              <div className="text-[0.95rem] font-medium mb-2">Work</div>
-              {workItems.map((item) => (
-                <HoverItem key={item.label} item={item} />
-              ))}
-              <CollapsibleList title="Past Work" items={pastWorkItems} maxHeight="max-h-40" />
-            </div>
-            <div className="flex flex-col">
-              <div className="text-[0.95rem] font-medium mb-2">
-                Education
+    <NavLayout
+      activeSection={target === "carousel" ? undefined : target}
+      onSectionClick={toggleSection}
+      onLogoClick={() => goTo("carousel")}
+    >
+      {/* Carousel, or the open section in its place, with the icons stacked
+          at its bottom right */}
+      <div className="flex flex-row items-end gap-4 md:gap-6">
+        {/* The window the sections roll through */}
+        <div className="relative min-w-0 flex-1 overflow-hidden">
+          {shown.map((v) => {
+            const isLeaving = v !== view;
+            return (
+              <div
+                key={v}
+                className={
+                  isLeaving
+                    ? "slot-out absolute inset-x-0 top-0"
+                    : switched
+                      ? "slot-in"
+                      : undefined
+                }
+                aria-hidden={isLeaving || undefined}
+                onAnimationEnd={
+                  isLeaving
+                    ? (e) => {
+                        if (e.target === e.currentTarget) onSwitchEnd();
+                      }
+                    : undefined
+                }
+              >
+                {renderView(v)}
               </div>
-              {degreeItems.map((item) => (
-                <HoverItem key={item.label} item={item} />
-              ))}
-              <CollapsibleList title="Courses" items={courseItems} />
-            </div>
-            </div>
-            <div className="flex flex-col text-sm text-right">
-              {/* <Link href="https://tnma.studio" className="hover:underline">View my store</Link> */}
-              <Link href="/about" className="hover:underline">About me</Link>
-              <button onClick={() => setContactOpen(true)} className="hover:underline text-right cursor-pointer">Contact me</button>
-              <Icons />
-            </div>
-          </div>
+            );
+          })}
         </div>
+        <Icons />
       </div>
-    </div>
-  </div>
+    </NavLayout>
   );
 };
 

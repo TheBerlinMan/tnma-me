@@ -1,0 +1,14 @@
+{
+  "prefix": "_variants",
+  "publicHosts": {
+    "mydrawings": "mydrawings.tnma.me",
+    "myphotos": "photos.tnma.me"
+  },
+  "variants": {
+    "w480": { "width": 480, "quality": 75 },
+    "w640": { "width": 640, "quality": 75 },
+    "w960": { "width": 960, "quality": 75 },
+    "h800": { "height": 800, "quality": 75 },
+    "max2048": { "width": 2048, "height": 2048, "quality": 82 }
+  }
+}

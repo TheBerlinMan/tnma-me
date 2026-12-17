@@ -100,7 +100,7 @@ const Icons = () => {
   const iconClass = "block transition-colors hover-text-custom";
 
   return (
-    <div className="flex flex-col items-end gap-2.5 pt-3 text-black">
+    <div className="flex flex-col items-center gap-2.5 text-black">
       <Link href="https://www.instagram.com/im.tnma" target="_blank" className={iconLinkClass}>
         <InstagramIcon
           size={ICON_SIZE}

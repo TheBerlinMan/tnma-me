@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { s3 } from "@/lib/utils";
+import imageVariants from "@/lib/image-variants.json";
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,7 +22,11 @@ export async function GET(request: NextRequest) {
     });
     
     const data = await s3.send(command);
-    const fileKeys = data.Contents?.map((obj) => obj.Key) || [];
+    // Pre-generated resized copies live under their own prefix; never list them
+    // as gallery images.
+    const fileKeys = (data.Contents?.map((obj) => obj.Key) || []).filter(
+      (key) => !key?.startsWith(`${imageVariants.prefix}/`)
+    );
     
     return NextResponse.json(fileKeys, {
       headers: {

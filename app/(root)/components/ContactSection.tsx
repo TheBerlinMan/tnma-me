@@ -1,145 +1,44 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-type TurnstileOptions = {
-  sitekey: string;
-  theme?: "light" | "dark" | "auto";
-  size?: "normal" | "flexible" | "compact";
-  appearance?: "always" | "execute" | "interaction-only";
-  callback?: (token: string) => void;
-  "expired-callback"?: () => void;
-  "error-callback"?: () => void;
-};
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (el: HTMLElement, opts: TurnstileOptions) => string;
-      reset: (id?: string) => void;
-      remove: (id?: string) => void;
-    };
-  }
-}
-
-const ENDPOINT = "https://form-relay-eta.vercel.app/f/tnma-contact";
-const TURNSTILE_SITE_KEY = "0x4AAAAAADi0RqimZ7HsP72J";
-const TURNSTILE_SRC =
-  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+import { useState } from "react";
+import { MESSAGE_MAX, useFormRelay, widgetClass } from "@/app/(root)/components/useFormRelay";
 
 const fieldClass =
   "w-full border border-gray-300 px-3 py-2 text-base md:text-sm font-light focus:outline-none focus:border-gray-500 bg-white";
 
-// The relay accepts at most this many characters of message.
-const MESSAGE_MAX = 5000;
-
-// Contact and Commission share this form (and the relay's tnma-contact form).
-// The relay drops any field it doesn't know, so a commission is marked by a
-// first line added to the message itself.
-const variants = {
-  contact: { messagePlaceholder: "Message", messagePrefix: "" },
-  commission: {
-    messagePlaceholder: "What would you like made? Size, materials, timeline, budget…",
-    messagePrefix: "Commission request\n\n",
-  },
-} as const;
-
 /**
- * Contact or Commission, shown in the carousel's place: the message form,
+ * Contact, shown in the carousel's place: the message form,
  * exactly the carousel's 400px tall. It mounts fresh each time the section
  * opens, so a sent message is cleared the next time.
  */
-const ContactSection = ({ variant = "contact" }: { variant?: keyof typeof variants }) => {
-  const { messagePlaceholder, messagePrefix } = variants[variant];
+const ContactSection = () => {
   const [sent, setSent] = useState(false);
-  // Whether Cloudflare has issued a token. The relay silently drops a
-  // submission without one (it returns a fake success), so Send waits for it.
-  const [verified, setVerified] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
-  const widgetEl = useRef<HTMLDivElement>(null);
-  const widgetId = useRef<string | undefined>(undefined);
-
-  // Render the Turnstile check while the form is showing; load its script on
-  // first use. It runs invisibly and only appears (light, full width) if
-  // Cloudflare needs the visitor to click.
-  useEffect(() => {
-    if (sent) return;
-
-    const render = () => {
-      if (widgetEl.current && window.turnstile && widgetId.current === undefined) {
-        widgetId.current = window.turnstile.render(widgetEl.current, {
-          sitekey: TURNSTILE_SITE_KEY,
-          theme: "light",
-          size: "flexible",
-          appearance: "interaction-only",
-          callback: () => setVerified(true),
-          "expired-callback": () => setVerified(false),
-          "error-callback": () => setVerified(false),
-        });
-      }
-    };
-
-    let script = document.querySelector<HTMLScriptElement>(
-      `script[src="${TURNSTILE_SRC}"]`
-    );
-    if (window.turnstile) {
-      render();
-    } else {
-      if (!script) {
-        script = document.createElement("script");
-        script.src = TURNSTILE_SRC;
-        script.async = true;
-        document.head.appendChild(script);
-      }
-      script.addEventListener("load", render);
-    }
-
-    return () => {
-      script?.removeEventListener("load", render);
-      if (widgetId.current !== undefined) {
-        window.turnstile?.remove(widgetId.current);
-        widgetId.current = undefined;
-      }
-    };
-  }, [sent]);
+  const { widgetEl, widgetShown, verified, send } = useFormRelay(!sent);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!verified) return;
     const body = new FormData(e.currentTarget);
-    if (messagePrefix) body.set("message", messagePrefix + body.get("message"));
     setSending(true);
     setError(false);
-    try {
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { Accept: "application/json" },
-        body,
-      });
-      const json = await res.json();
-      if (res.ok && json.ok) {
-        setSent(true);
-      } else {
-        setError(true);
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setSending(false);
-      // Each token works once; get a fresh one for a retry.
-      setVerified(false);
-      window.turnstile?.reset(widgetId.current);
-    }
+    const ok = await send(body);
+    setSending(false);
+    if (ok) setSent(true);
+    else setError(true);
   };
 
   return (
-    // Centred side to side in the space from lg up, like About.
-    <div className="h-[400px] max-w-md font-light lg:mx-auto">
+    // Centred in the space, side to side and top to bottom, from lg up. On
+    // small screens it fills the phone's height, the form at the top.
+    <div className="flex max-w-md flex-col font-light max-md:h-full md:h-[400px] lg:mx-auto lg:justify-center">
       {sent ? (
         <p>Thank you! Your message has been sent.</p>
       ) : (
-        <form onSubmit={handleSubmit} className="relative flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="relative flex flex-col">
+          {/* Spaced from the fields like they're spaced from each other */}
+          <p className="mb-3 text-center">Get in touch</p>
           <div className="flex flex-col gap-3">
             <input
               type="text"
@@ -160,10 +59,10 @@ const ContactSection = ({ variant = "contact" }: { variant?: keyof typeof varian
             />
             <textarea
               name="message"
-              placeholder={messagePlaceholder}
+              placeholder="Message"
               aria-label="Message"
               required
-              maxLength={MESSAGE_MAX - messagePrefix.length}
+              maxLength={MESSAGE_MAX}
               rows={4}
               className={`${fieldClass} resize-none`}
             />
@@ -183,11 +82,11 @@ const ContactSection = ({ variant = "contact" }: { variant?: keyof typeof varian
             />
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="mt-4 flex flex-col gap-2">
             <button
               type="submit"
               disabled={sending || !verified}
-              className="w-full border border-gray-300 px-3 py-2 text-base md:text-sm font-light cursor-pointer disabled:opacity-50 text-center transition-colors hover:bg-black hover:text-white hover:border-black"
+              className="w-full border border-gray-300 px-3 py-2 text-base md:text-sm font-light cursor-pointer text-center transition-colors hover:bg-black hover:text-white hover:border-black disabled:cursor-default disabled:text-gray-400 disabled:hover:border-gray-300 disabled:hover:bg-transparent disabled:hover:text-gray-400"
             >
               {sending ? "Sending..." : verified ? "Send" : "Verifying…"}
             </button>
@@ -198,9 +97,10 @@ const ContactSection = ({ variant = "contact" }: { variant?: keyof typeof varian
             )}
           </div>
 
-          {/* The Cloudflare check: empty unless it needs a click. Below Send so
-              its usually-empty slot doesn't leave a gap in the form. */}
-          <div ref={widgetEl} />
+          {/* The Cloudflare check: empty (and unspaced) unless it needs a click;
+              then spaced like the form's other groups. Below Send so the form
+              doesn't move while it's empty. */}
+          <div ref={widgetEl} className={`${widgetClass} ${widgetShown ? "mt-4" : ""}`} />
         </form>
       )}
     </div>

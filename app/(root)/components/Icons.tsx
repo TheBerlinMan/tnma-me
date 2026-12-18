@@ -1,12 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import React from "react";
-import { Pencil, Upload } from "lucide-react";
-import {
-  getRandomColor,
-} from "@/lib/functions";
+import { Pencil, Pointer, Upload } from "lucide-react";
+import ThemeToggle from "@/app/(root)/components/ThemeToggle";
 
 const ICON_SIZE = 18;
 
@@ -14,11 +11,10 @@ type SocialIconProps = {
   size: number;
   className?: string;
   style?: React.CSSProperties;
-  onMouseEnter?: () => void;
   children: React.ReactNode;
 };
 
-const SocialIcon = ({ size, className, style, onMouseEnter, children }: SocialIconProps) => (
+const SocialIcon = ({ size, className, style, children }: SocialIconProps) => (
   <svg
     width={size}
     height={size}
@@ -26,7 +22,6 @@ const SocialIcon = ({ size, className, style, onMouseEnter, children }: SocialIc
     fill="currentColor"
     className={className}
     style={style}
-    onMouseEnter={onMouseEnter}
   >
     {children}
   </svg>
@@ -56,21 +51,21 @@ const TwitterIcon = (props: Omit<SocialIconProps, "children">) => (
   </SocialIcon>
 );
 
-const ChessIcon = ({ size, className, style, onMouseEnter }: Omit<SocialIconProps, "children">) => (
+const ChessIcon = ({ size, className, style }: Omit<SocialIconProps, "children">) => (
   <svg
     width={size * 0.725}
     height={size}
     viewBox="0 0 290 400"
     className={className}
     style={style}
-    onMouseEnter={onMouseEnter}
   >
     <path
       fill="currentColor"
       d="M145 400c151.9 0 145-46.5 145-55.9 0-35.8-13.4-74.5-44.4-98.1-16.1-12.3-25.1-23-30.2-32.6 10.6 0 12.9-1.8 16.8-7.3 13.1-18.8 18.9-38.2 16-61.2-.8-6.2-3.6-10.1-8.7-13.4l-13.9-9.1c4.6-10.7 7.1-22.3 7.1-34.5C232.6 39.2 193.3 0 145 0S57.4 39.2 57.4 87.8c0 12.1 2.5 23.8 7.1 34.5l-13.9 9.1c-5.1 3.4-8 7.3-8.7 13.4-3 23 2.9 42.4 16 61.2 3.8 5.5 6.1 7.3 16.8 7.3-5.1 9.5-14 20.2-30.2 32.6C13.5 269.5 0 308.1 0 344c0 9.5-6.9 56 145 56z"
     />
+    {/* The piece's inside: the page's background color, in either theme */}
     <path
-      fill="#fff"
+      className="fill-white"
       d="M145 366c108.1 0 111-20.2 111-21.5 0-27.4-9.9-54.9-31-70.9-43.8-33.5-49.3-63.4-50.1-82.2 0-5 0-9.2-.1-12.5h34c4-7.4 6-14.2 6-22.7l-38.5-25.4c13.4-9.7 22.1-25.5 22.1-43.3 0-29.6-23.9-53.5-53.3-53.5S91.7 57.9 91.7 87.5c0 17.8 8.7 33.6 22.1 43.3l-38.5 25.4c0 8.5 2 15.3 6 22.7h34c-.1 3.3-.1 7.5-.1 12.5-.8 18.8-6.3 48.7-50.1 82.2-21 15.9-31 43.5-31 70.9C34 345.8 36.9 366 145 366z"
     />
   </svg>
@@ -84,107 +79,73 @@ type IconsProps = {
   onEdit?: () => void;
   /** Edit mode is on: the pencil shows pressed. */
   editActive?: boolean;
+  /** How many times visitors have poked (Support's "Poke me"); shown on the
+   * pokes button, which opens the list (onPokes). */
+  pokeCount?: number;
+  onPokes?: () => void;
 };
 
+const iconLinkClass = "inline-flex h-6 w-6 items-center justify-center";
+const iconClass = "block";
+
 /**
- * The column of icons beside the content: the social links, stacked at its
- * bottom; in admin mode, with Upload and Edit at its top, the column then
- * running the content's full height.
+ * The social links, stacked. `pointTarget`: this is the copy Support's
+ * "Follow my socials" arrow points at (the one beside the content, not the
+ * one in the mobile menu).
  */
-const Icons = ({ admin = false, onUpload, onEdit, editActive = false }: IconsProps) => {
-  // Start with an empty object so that SSR always renders a stable value.
-  const [hoverColors, setHoverColors] = useState<Record<string, string>>({});
-
-  // On mount, set random colors. This only happens on the client.
-  useEffect(() => {
-    setHoverColors({
-      instagram: getRandomColor(),
-      github: getRandomColor(),
-      x: getRandomColor(),
-      chess: getRandomColor(),
-      upload: getRandomColor(),
-      edit: getRandomColor(),
-    });
-  }, []);
-
-  const handleMouseEnter = (iconName: string) => {
-    setHoverColors((prev) => ({
-      ...prev,
-      [iconName]: getRandomColor(prev[iconName]),
-    }));
-  };
-
-  const iconLinkClass = "inline-flex h-6 w-6 items-center justify-center";
-  const iconClass = "block transition-colors hover-text-custom";
-  const hoverStyle = (name: string) =>
-    ({ "--hover-color": `var(--${hoverColors[name] || "blue-600"})` }) as React.CSSProperties;
-
-  const social = (
-    <div className="flex flex-col items-center gap-2.5 text-black">
+export const SocialLinks = ({ pointTarget = false }: { pointTarget?: boolean }) => (
+    <div data-socials={pointTarget || undefined} className="flex flex-col items-center gap-2.5 text-black">
       <Link href="https://www.instagram.com/im.tnma" target="_blank" className={iconLinkClass}>
         <InstagramIcon
           size={ICON_SIZE}
           className={iconClass}
-          onMouseEnter={() => handleMouseEnter("instagram")}
-          style={
-            {
-              "--hover-color": `var(--${
-                hoverColors["instagram"] || "blue-600"
-              })`,
-            } as React.CSSProperties
-          }
-        />
-      </Link>
-      <Link href="https://github.com/TheBerlinMan" target="_blank" className={iconLinkClass}>
-        <GithubIcon
-          size={ICON_SIZE}
-          className={iconClass}
-          onMouseEnter={() => handleMouseEnter("github")}
-          style={
-            {
-              "--hover-color": `var(--${
-                hoverColors["github"] || "blue-600"
-              })`,
-            } as React.CSSProperties
-          }
         />
       </Link>
       <Link href="https://x.com/imtnma" target="_blank" className={iconLinkClass}>
         <TwitterIcon
           size={ICON_SIZE}
           className={iconClass}
-          onMouseEnter={() => handleMouseEnter("x")}
-          style={
-            {
-              "--hover-color": `var(--${
-                hoverColors["x"] || "blue-600"
-              })`,
-            } as React.CSSProperties
-          }
+        />
+      </Link>
+      <Link href="https://github.com/TheBerlinMan" target="_blank" className={iconLinkClass}>
+        <GithubIcon
+          size={ICON_SIZE}
+          className={iconClass}
         />
       </Link>
       <Link href="https://www.chess.com/member/pigeonmania" target="_blank" className={iconLinkClass}>
         <ChessIcon
           size={ICON_SIZE}
           className={iconClass}
-          onMouseEnter={() => handleMouseEnter("chess")}
-          style={
-            {
-              "--hover-color": `var(--${
-                hoverColors["chess"] || "blue-600"
-              })`,
-            } as React.CSSProperties
-          }
         />
       </Link>
     </div>
+);
+
+/**
+ * The column of icons beside the content, running its full height: the
+ * light/dark switch at the top (from md up; on small screens it sits above
+ * the menu button instead) and the social links stacked at the bottom; in
+ * admin mode, Upload and Edit under the switch.
+ */
+const Icons = ({ admin = false, onUpload, onEdit, editActive = false, pokeCount, onPokes }: IconsProps) => {
+  const social = <SocialLinks pointTarget />;
+  const themeToggle = (
+    <ThemeToggle size={ICON_SIZE} className={`${iconLinkClass} !p-0 max-md:hidden`} />
   );
 
-  if (!admin) return social;
+  if (!admin) {
+    return (
+      // Small screens: just the social links, at the top.
+      <div className="flex flex-col items-center justify-between self-stretch max-md:self-start">
+        {themeToggle}
+        {social}
+      </div>
+    );
+  }
 
   // `active` (the pencil while edit mode is on): white on a black disc.
   const adminButton = (
-    name: string,
     label: string,
     Icon: typeof Upload,
     onClick?: () => void,
@@ -196,24 +157,41 @@ const Icons = ({ admin = false, onUpload, onEdit, editActive = false }: IconsPro
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`${iconLinkClass} cursor-pointer rounded-full transition-colors ${active ? "bg-black text-white" : ""}`}
-      onMouseEnter={() => handleMouseEnter(name)}
+      className={`${iconLinkClass} cursor-pointer rounded-full ${active ? "bg-black text-white" : ""}`}
     >
       <Icon
         size={active ? 14 : ICON_SIZE}
         strokeWidth={1.75}
         aria-hidden="true"
-        className={active ? "block" : iconClass}
-        style={active ? undefined : hoverStyle(name)}
+        className={iconClass}
       />
     </button>
   );
 
   return (
-    <div className="flex flex-col items-center justify-between self-stretch text-black">
+    // Small screens: everything at the top (the menu button is at the bottom).
+    <div className="flex flex-col items-center justify-between self-stretch text-black max-md:justify-start max-md:gap-6 max-md:self-start">
       <div className="flex flex-col items-center gap-2.5">
-        {adminButton("upload", "Upload", Upload, onUpload)}
-        {adminButton("edit", editActive ? "Stop editing" : "Edit", Pencil, onEdit, editActive)}
+        {themeToggle}
+        {adminButton("Upload", Upload, onUpload)}
+        {adminButton(editActive ? "Stop editing" : "Edit", Pencil, onEdit, editActive)}
+        {pokeCount !== undefined && (
+          <button
+            type="button"
+            onClick={onPokes}
+            aria-label={`Pokes: ${pokeCount}`}
+            title={`${pokeCount} ${pokeCount === 1 ? "poke" : "pokes"}`}
+            className={`${iconLinkClass} relative cursor-pointer`}
+          >
+            <Pointer size={ICON_SIZE} strokeWidth={1.75} aria-hidden="true" className={iconClass} />
+            <span
+              aria-hidden="true"
+              className="absolute -right-2.5 -top-1.5 text-[10px] font-normal leading-none tabular-nums"
+            >
+              {pokeCount}
+            </span>
+          </button>
+        )}
       </div>
       {social}
     </div>

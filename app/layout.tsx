@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { preconnect } from "react-dom";
 import { publicImageOrigins } from "@/lib/r2-images";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Load Jost font with all available weights
@@ -28,7 +29,12 @@ export default function RootLayout({
   publicImageOrigins.forEach((origin) => preconnect(origin));
 
   return (
-    <html lang="en" className={jost.variable}>
+    // suppressHydrationWarning: THEME_SCRIPT may add "dark" to the class
+    // before React loads.
+    <html lang="en" className={jost.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className={`min-h-screen font-sans ${jost.className}`}>
         <main className="min-h-screen max-w-[1200px] mx-auto w-full">{children}</main>
         <Analytics />

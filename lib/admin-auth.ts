@@ -3,6 +3,11 @@
 // variables in production). Logging in sets a signed, HTTP-only cookie, sent
 // only to /admin, that lasts SESSION_DAYS. Changing the password signs
 // everyone out. With no password set, nobody can log in.
+//
+// Admin is also switched off unless the environment turns it on
+// (ADMIN_ENABLED=true, in .env.local or a Vercel preview's variables), and is
+// always off on the production site, whatever its variables say. Off, /admin is
+// a 404 and every admin action refuses: the code ships, but does nothing.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
@@ -11,6 +16,16 @@ const COOKIE = "tnma_admin";
 const SESSION_DAYS = 30;
 
 const password = () => process.env.ADMIN_PASSWORD ?? "";
+
+/** Whether /admin exists here at all: turned on by ADMIN_ENABLED=true, never
+ * on Vercel's production deployment, and only with a password set. */
+export function adminEnabled(): boolean {
+  return (
+    process.env.ADMIN_ENABLED === "true" &&
+    process.env.VERCEL_ENV !== "production" &&
+    password().length > 0
+  );
+}
 
 /** Compares two strings in constant time, whatever their lengths. */
 const same = (a: string, b: string) =>
@@ -25,12 +40,8 @@ const sign = (payload: string) =>
     .update(payload)
     .digest("base64url");
 
-export function adminPasswordSet(): boolean {
-  return password().length > 0;
-}
-
 export function checkAdminPassword(input: string): boolean {
-  return adminPasswordSet() && same(input, password());
+  return adminEnabled() && same(input, password());
 }
 
 /** Signs this browser in to /admin (call from a server action). */
@@ -48,7 +59,7 @@ export async function startAdminSession(): Promise<void> {
 
 /** Whether this request carries a valid, unexpired /admin session. */
 export async function isAdmin(): Promise<boolean> {
-  if (!adminPasswordSet()) return false;
+  if (!adminEnabled()) return false;
   const value = (await cookies()).get(COOKIE)?.value;
   if (!value) return false;
   const dot = value.lastIndexOf(".");

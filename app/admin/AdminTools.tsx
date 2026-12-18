@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import EditModal, { type EditTarget } from "@/app/admin/EditModal";
 import UploadModal from "@/app/admin/UploadModal";
+import PokesModal from "@/app/admin/PokesModal";
+import type { PokeLog } from "@/lib/pokes";
 import type { GalleryView } from "@/lib/galleries";
 
 /**
@@ -17,6 +19,9 @@ const AdminTools = ({
   editMode,
   editing,
   onCloseEdit,
+  pokes,
+  pokesOpen,
+  onClosePokes,
 }: {
   uploadOpen: boolean;
   onCloseUpload: () => void;
@@ -25,6 +30,9 @@ const AdminTools = ({
   editMode: boolean;
   editing: EditTarget | null;
   onCloseEdit: () => void;
+  pokes: PokeLog | null;
+  pokesOpen: boolean;
+  onClosePokes: () => void;
 }) => {
   const router = useRouter();
 
@@ -41,6 +49,13 @@ const AdminTools = ({
         }}
       />
       <EditModal target={editing} onClose={onCloseEdit} onSaved={() => router.refresh()} />
+      <PokesModal
+        open={pokesOpen}
+        pokes={pokes}
+        onClose={onClosePokes}
+        // Opening it fetches the latest pokes.
+        onOpen={() => router.refresh()}
+      />
       {editMode && !editing && (
         <div
           role="status"

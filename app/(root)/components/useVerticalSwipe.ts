@@ -47,6 +47,9 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
     let peak = 0;
     let floor = Infinity;
     let quiet: ReturnType<typeof setTimeout> | undefined;
+    // Trackpad swiping is for the desktop layout only (Tailwind's md and up);
+    // on the mobile layout the wheel just scrolls the page.
+    const desktop = window.matchMedia("(min-width: 768px)");
 
     const endSoon = () => {
       clearTimeout(quiet);
@@ -59,7 +62,7 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
     const onWheel = (e: WheelEvent) => {
       // Pinch-zoom arrives as a wheel event with ctrlKey; sideways swipes
       // belong to the grids; with a popup open, scrolling is the popup's.
-      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || dialogOpen()) return;
+      if (!desktop.matches || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || dialogOpen()) return;
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // lines → px
       const speed = Math.abs(dy);
       const direction = dy > 0 ? 1 : -1;

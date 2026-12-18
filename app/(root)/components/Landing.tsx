@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { s3 } from "@/lib/utils";
 import imageVariants from "@/lib/image-variants.json";
 import { decodeValue } from "@/lib/r2-metadata-encoding";
+import { readPokes } from "@/lib/pokes";
 import { galleries, galleryViews, isSectionView, type GalleryView } from "@/lib/galleries";
 import HomeContent, { type GalleryImages } from "@/app/(root)/components/HomeContent";
 import type { CarouselSource } from "@/app/(root)/components/ArtCarousel";
@@ -109,7 +110,16 @@ const Landing = async ({
 }) => {
   const initialView = isSectionView(view) ? view : "carousel";
 
-  const lists = await Promise.all(galleryViews.map(listGallery));
+  const [lists, pokes] = await Promise.all([
+    Promise.all(galleryViews.map(listGallery)),
+    // Only /admin shows (or ever sends the page) the pokes.
+    admin
+      ? readPokes().catch((error) => {
+          console.error("Reading the pokes failed:", error);
+          return null;
+        })
+      : null,
+  ]);
   const galleryImages = Object.fromEntries(
     galleryViews.map((v, i) => [v, lists[i]])
   ) as Record<GalleryView, GalleryImages>;
@@ -128,6 +138,7 @@ const Landing = async ({
       initialView={initialView}
       homeHref={homeHref}
       admin={admin}
+      pokes={pokes}
     />
   );
 };

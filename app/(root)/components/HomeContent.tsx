@@ -13,6 +13,7 @@ import { galleryViews, sectionHref, sectionOrder, type GalleryView, type Section
 import { dialogOpen } from "@/lib/dialog-open";
 import type { EditTarget } from "@/app/admin/EditModal";
 import type AdminToolsComponent from "@/app/admin/AdminTools";
+import type { PokeLog } from "@/lib/pokes";
 
 export type GalleryImages = { bucket: string; keys: string[] };
 
@@ -30,6 +31,8 @@ type HomeContentProps = {
   homeHref?: string;
   /** Admin mode (/admin, behind the password): adds the admin tools. */
   admin?: boolean;
+  /** Admin mode: the pokes so far (Support's "Poke me"). */
+  pokes?: PokeLog | null;
 };
 
 const HomeContent = ({
@@ -38,6 +41,7 @@ const HomeContent = ({
   initialView,
   homeHref = "/",
   admin = false,
+  pokes = null,
 }: HomeContentProps) => {
   const [view, setView] = useState<HomeView>(initialView);
   // The section on its way out, kept on screen while it rolls away.
@@ -57,6 +61,7 @@ const HomeContent = ({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [pokesOpen, setPokesOpen] = useState(false);
   const pick = editMode ? (bucket: string, key: string) => setEditing({ bucket, key }) : undefined;
 
   // The admin popups' code, fetched only in admin mode, so the public page
@@ -147,9 +152,9 @@ const HomeContent = ({
       case "contact":
         return <ContactSection />;
       case "support":
-        return <SupportSection />;
-      case "commission":
-        return <ContactSection variant="commission" />;
+        return (
+          <SupportSection contactHref={sectionHref("contact", homeHref)} onContact={() => show("contact")} />
+        );
       default:
         return <GalleryGrid bucket={galleries[v].bucket} images={galleries[v].keys} onPick={pick} />;
     }
@@ -168,10 +173,14 @@ const HomeContent = ({
     >
       {/* Carousel, or the open section in its place, with the icons stacked
           at its bottom right (and in admin mode, the admin tools at its top
-          right) */}
-      <div className="flex flex-row items-end gap-4 md:gap-6">
-        {/* The window the sections roll through */}
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+          right). On small screens it runs down to the bottom of the phone,
+          and the icons sit at its top right instead (the menu button takes
+          the bottom right). */}
+      <div className="flex flex-row items-end gap-4 max-md:flex-1 max-md:items-start md:gap-6">
+        {/* The window the sections roll through. On small screens it's as tall
+            as the space left (never less than the sections' 400px), and each
+            section is laid over it, so the carousel can fill it. */}
+        <div className="relative min-w-0 flex-1 overflow-hidden max-md:min-h-[400px] max-md:self-stretch">
           {shown.map((v) => {
             const isLeaving = v !== view;
             return (
@@ -179,10 +188,8 @@ const HomeContent = ({
                 key={v}
                 className={
                   isLeaving
-                    ? "slot-out absolute inset-x-0 top-0"
-                    : switched
-                      ? "slot-in"
-                      : undefined
+                    ? "slot-out absolute inset-x-0 top-0 max-md:bottom-0"
+                    : `max-md:absolute max-md:inset-0 ${switched ? "slot-in" : ""}`
                 }
                 aria-hidden={isLeaving || undefined}
                 onAnimationEnd={
@@ -206,6 +213,11 @@ const HomeContent = ({
           }}
           onEdit={() => setEditMode((on) => !on)}
           editActive={editMode}
+          pokeCount={admin && pokes ? pokes.count : undefined}
+          onPokes={() => {
+            setEditMode(false);
+            setPokesOpen(true);
+          }}
         />
       </div>
       {admin && AdminTools && (
@@ -217,6 +229,9 @@ const HomeContent = ({
           editMode={editMode}
           editing={editing}
           onCloseEdit={() => setEditing(null)}
+          pokes={pokes}
+          pokesOpen={pokesOpen}
+          onClosePokes={() => setPokesOpen(false)}
         />
       )}
     </NavLayout>

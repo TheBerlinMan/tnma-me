@@ -76,7 +76,9 @@ const AboutSection = () => {
   return (
     <div
       ref={outerRef}
-      className="no-scrollbar flex h-[400px] flex-col gap-8 overflow-y-auto lg:flex-row lg:justify-center lg:gap-12 lg:overflow-visible"
+      // Small screens: the phone's full height (not 400px), so the text shows
+      // below the photo; it scrolls if it runs longer.
+      className="no-scrollbar flex flex-col gap-8 overflow-y-auto max-md:h-full md:h-[400px] lg:flex-row lg:justify-center lg:gap-12 lg:overflow-visible"
     >
       {/* A plain img so the copy fetched ahead of time is reused as-is */}
       {/* eslint-disable-next-line @next/next/no-img-element */}

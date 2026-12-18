@@ -88,13 +88,13 @@ const Lightbox = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 !m-0 bg-black/95 flex items-center justify-center"
+      className="fixed inset-0 z-50 !m-0 bg-fixed-black/95 flex items-center justify-center"
       onClick={onClose}
     >
       {/* Close button */}
       <button
         onClick={onClose}
-        className="absolute top-6 right-6 text-white/70 hover:text-white transition-colors z-10"
+        className="absolute top-6 right-6 text-fixed-white/70 hover:text-fixed-white transition-colors z-10"
       >
         <X size={32} />
       </button>
@@ -105,7 +105,7 @@ const Lightbox = ({
           e.stopPropagation();
           goToPrev();
         }}
-        className="absolute left-6 text-white/70 hover:text-white transition-colors z-10"
+        className="absolute left-6 text-fixed-white/70 hover:text-fixed-white transition-colors z-10"
       >
         <ChevronLeft size={48} />
       </button>
@@ -116,7 +116,7 @@ const Lightbox = ({
           e.stopPropagation();
           goToNext();
         }}
-        className="absolute right-6 text-white/70 hover:text-white transition-colors z-10"
+        className="absolute right-6 text-fixed-white/70 hover:text-fixed-white transition-colors z-10"
       >
         <ChevronRight size={48} />
       </button>
@@ -129,7 +129,7 @@ const Lightbox = ({
         {/* Loading spinner */}
         {!isCurrentLoaded && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            <div className="w-8 h-8 border-2 border-fixed-white/30 border-t-white rounded-full animate-spin" />
           </div>
         )}
         <R2Image
@@ -148,7 +148,7 @@ const Lightbox = ({
             setLoadedImages((prev) => new Set([...prev, selectedIndex]));
           }}
         />
-        <p className="absolute bottom-0 left-0 right-0 text-center text-white/50 text-sm py-4">
+        <p className="absolute bottom-0 left-0 right-0 text-center text-fixed-white/50 text-sm py-4">
           {selectedIndex + 1} / {images.length}
         </p>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { useImageZoom, ZoomOverlay } from "@/app/(root)/components/ImageZoom";
 import { dialogOpen } from "@/lib/dialog-open";
@@ -25,8 +25,31 @@ const MAX_COLUMNS = 6;
 const FIT_TOLERANCE = 8;
 // Roughly the first screenful: eight columns of three.
 export const FIRST_SCREEN_COUNT = ROWS * 8;
-// How far one arrow-key press moves the grid: three columns.
-const ARROW_STEP = COLUMN * 3;
+// How many columns one arrow-key press moves the grid.
+const ARROW_COLUMNS = 3;
+
+/** The grid's shape: whole columns and rows of cells (`cellW` × `cellH`). */
+type Layout = { columns: number; rows: number; cellW: number; cellH: number };
+
+/** Desktop (md and up): three rows of 128px squares, as many whole columns
+ * (up to six) as fit the width. */
+const desktopLayout = (width: number): Layout => ({
+  columns: Math.min(MAX_COLUMNS, Math.max(1, Math.floor((width + GAP + FIT_TOLERANCE) / COLUMN))),
+  rows: ROWS,
+  cellW: CELL,
+  cellH: CELL,
+});
+
+/** Small screens: fill the whole space given (the phone's height below the
+ * logo). Cells near 128px across, sized so whole columns fill the width
+ * exactly and whole rows the height (so nearly, not exactly, square). */
+const mobileLayout = (width: number, height: number): Layout => {
+  const columns = Math.max(1, Math.round((width + GAP) / COLUMN));
+  const cellW = (width - (columns - 1) * GAP) / columns;
+  const rows = Math.max(1, Math.round((height + GAP) / (cellW + GAP)));
+  const cellH = (height - (rows - 1) * GAP) / rows;
+  return { columns, rows, cellW, cellH };
+};
 
 /**
  * A horizontally scrolling grid of small images (a photography, drawings or
@@ -51,9 +74,14 @@ const GalleryGrid = ({
   const outerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // How many whole columns to show (up to six). Only whole columns, so the
-  // right edge is clean and the arrow sits exactly on the bottom-right cell.
-  const [columns, setColumns] = useState<number | null>(null);
+  // How many whole columns to show, and (on small screens) rows and cell size.
+  // Only whole columns, so the right edge is clean and the arrow sits exactly
+  // on the bottom-right cell.
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const { rows, cellW, cellH } = layout ?? desktopLayout(Infinity);
+  const columns = layout?.columns ?? null;
+  const pitch = cellW + GAP; // one column plus the gap after it
+  const gridHeight = rows * cellH + (rows - 1) * GAP;
   // Whether there's more of the grid to the right (shows the arrow).
   const [hasMore, setHasMore] = useState(false);
   // Images whose pre-generated thumbnail failed to load (uploaded since the
@@ -65,20 +93,48 @@ const GalleryGrid = ({
   // The same for the large copy shown when an image is open.
   const [failedLarge, setFailedLarge] = useState<Set<string>>(() => new Set());
 
-  const { zoom, open, close } = useImageZoom({
+  const { zoom, open, close, go, refit } = useImageZoom({
     containerRef: wrapperRef,
     sourceFor: (index) =>
       scrollerRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`) ?? null,
+    count: images.length,
   });
 
-  // Fit whole columns to the space available, and keep it fitted on resize.
+  // Swiping through the open images: scroll the grid behind along, keeping
+  // the shown image's cell in view, so closing shrinks it back into its cell.
+  const zoomIndex = zoom?.index;
   useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (zoomIndex === undefined || !scroller) return;
+    const cell = scroller.querySelector<HTMLElement>(`[data-index="${zoomIndex}"]`);
+    if (!cell) return;
+    const view = scroller.getBoundingClientRect();
+    const r = cell.getBoundingClientRect();
+    if (r.left < view.left) scroller.scrollLeft += r.left - view.left;
+    else if (r.right > view.right) scroller.scrollLeft += r.right - view.right;
+  }, [zoomIndex]);
+
+  // Fit the grid to the space available (before it's first painted), and keep
+  // it fitted on resize.
+  useLayoutEffect(() => {
     const outer = outerRef.current;
     if (!outer) return;
-    const fit = () =>
-      setColumns(
-        Math.min(MAX_COLUMNS, Math.max(1, Math.floor((outer.clientWidth + GAP + FIT_TOLERANCE) / COLUMN)))
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const fit = () => {
+      const next =
+        mobile.matches && outer.clientHeight > 0
+          ? mobileLayout(outer.clientWidth, outer.clientHeight)
+          : desktopLayout(outer.clientWidth);
+      setLayout((prev) =>
+        prev &&
+        prev.columns === next.columns &&
+        prev.rows === next.rows &&
+        prev.cellW === next.cellW &&
+        prev.cellH === next.cellH
+          ? prev
+          : next
       );
+    };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(outer);
@@ -94,13 +150,13 @@ const GalleryGrid = ({
     update();
     el.addEventListener("scroll", update, { passive: true });
     return () => el.removeEventListener("scroll", update);
-  }, [columns, images.length]);
+  }, [layout, images.length]);
 
   // The arrow: move on a screenful less one column, so the column under the
   // arrow comes round to the left and the image it veiled shows clearly.
   const nextScreen = () =>
     scrollerRef.current?.scrollBy({
-      left: Math.max(1, (columns ?? 1) - 1) * COLUMN,
+      left: Math.max(1, (columns ?? 1) - 1) * pitch,
       behavior: "smooth",
     });
 
@@ -115,13 +171,13 @@ const GalleryGrid = ({
       if (target?.closest("input, textarea, select, [contenteditable]") || dialogOpen()) return;
       e.preventDefault();
       scrollerRef.current?.scrollBy({
-        left: e.key === "ArrowRight" ? ARROW_STEP : -ARROW_STEP,
+        left: (e.key === "ArrowRight" ? 1 : -1) * ARROW_COLUMNS * pitch,
         behavior: "smooth",
       });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, pitch]);
 
   if (images.length === 0) {
     return (
@@ -134,11 +190,12 @@ const GalleryGrid = ({
   const zoomKey = zoom ? images[zoom.index] : null;
 
   return (
-    <div ref={outerRef} className="w-full">
+    // On small screens, as tall as the space it's given (see mobileLayout).
+    <div ref={outerRef} className="w-full max-md:h-full">
       <div
         ref={wrapperRef}
         className="relative"
-        style={{ height: HEIGHT, width: columns ? columns * COLUMN - GAP : "100%" }}
+        style={{ height: gridHeight, width: columns ? columns * pitch - GAP : "100%" }}
       >
         <div
           ref={scrollerRef}
@@ -146,13 +203,13 @@ const GalleryGrid = ({
           // browser's back/forward gesture; the snap settles a scroll on a
           // column edge, keeping the arrow lined up with a cell.
           className="no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-proximity"
-          style={{ height: HEIGHT }}
+          style={{ height: gridHeight }}
         >
           <div
             className="grid grid-flow-col w-max"
             style={{
-              gridTemplateRows: `repeat(${ROWS}, ${CELL}px)`,
-              gridAutoColumns: `${CELL}px`,
+              gridTemplateRows: `repeat(${rows}, ${cellH}px)`,
+              gridAutoColumns: `${cellW}px`,
               gap: GAP,
             }}
           >
@@ -194,7 +251,7 @@ const GalleryGrid = ({
             onClick={nextScreen}
             aria-label="Show more"
             className="absolute bottom-0 right-0 flex items-center justify-center rounded-sm bg-white/70 text-black transition-colors hover:bg-white/85 cursor-pointer"
-            style={{ width: CELL, height: CELL }}
+            style={{ width: cellW, height: cellH }}
           >
             <ArrowRight size={28} strokeWidth={1.25} aria-hidden="true" />
           </button>
@@ -208,6 +265,8 @@ const GalleryGrid = ({
             src={failedLarge.has(zoomKey) ? sectionImageFallbackUrl(bucket, zoomKey) : sectionImageUrl(bucket, zoomKey)}
             onSrcError={() => setFailedLarge((prev) => (prev.has(zoomKey) ? prev : new Set(prev).add(zoomKey)))}
             close={close}
+            onSwipe={go}
+            onRatio={(ratio) => refit(zoom.index, ratio)}
           />
         )}
       </div>

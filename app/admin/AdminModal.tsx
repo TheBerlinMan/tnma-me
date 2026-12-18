@@ -44,7 +44,7 @@ const AdminModal = ({
         // A click on the dialog element itself (not its contents) is a click on the backdrop.
         if (e.target === e.currentTarget && !busy) onClose();
       }}
-      className="m-auto w-[min(44rem,calc(100vw-2rem))] max-h-[min(52rem,calc(100vh-2rem))] rounded-sm border border-gray-200 bg-white p-0 font-light text-black shadow-xl backdrop:bg-black/30"
+      className="m-auto w-[min(44rem,calc(100vw-2rem))] max-h-[min(52rem,calc(100vh-2rem))] rounded-sm border border-gray-200 bg-white p-0 font-light text-black shadow-xl backdrop:bg-fixed-black/30"
     >
       {open && (
         <div className="flex max-h-[min(52rem,calc(100vh-2rem))] flex-col">

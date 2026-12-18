@@ -36,11 +36,11 @@ export const galleries: Record<GalleryView, Gallery> = {
 export const galleryViews = Object.keys(galleries) as GalleryView[];
 
 // Every nav section that opens in the carousel's place: About, Contact,
-// Support and Commission, plus the galleries.
-export type InfoView = "about" | "contact" | "support" | "commission";
+// and Support, plus the galleries.
+export type InfoView = "about" | "contact" | "support";
 export type SectionView = InfoView | GalleryView;
 
-const infoViews: InfoView[] = ["about", "contact", "support", "commission"];
+const infoViews: InfoView[] = ["about", "contact", "support"];
 
 export const isSectionView = (value: unknown): value is SectionView =>
   typeof value === "string" &&

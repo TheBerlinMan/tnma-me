@@ -104,9 +104,10 @@ const ArtCarousel = ({
     return best;
   };
 
-  const { zoom, open, close } = useImageZoom({
+  const { zoom, open, close, go, refit } = useImageZoom({
     containerRef,
     sourceFor: visibleCopy,
+    count: images.length,
   });
 
   // Hold the strip still from opening until the image has shrunk back.
@@ -171,7 +172,7 @@ const ArtCarousel = ({
         alt=""
         width={img.displayWidth}
         height={FRAME_HEIGHT}
-        className={`h-[400px] w-auto shrink-0 cursor-pointer block ${
+        className={`h-full md:h-[400px] w-auto shrink-0 cursor-pointer block ${
           onPick ? "transition-opacity hover:opacity-60" : ""
         }`}
         style={{ marginLeft: i === 0 ? 0 : FRAME_GAP }}
@@ -196,18 +197,16 @@ const ArtCarousel = ({
 
   if (images.length === 0) {
     return (
-      <div
-        className="w-full animate-pulse"
-        style={{ height: FRAME_HEIGHT }}
-      />
+      <div className="h-full w-full animate-pulse md:h-[400px]" />
     );
   }
 
+  // 400px tall from md up; on small screens, the full height of the space
+  // it's given (the phone's height below the logo).
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-x-hidden"
-      style={{ height: FRAME_HEIGHT }}
+      className="relative h-full w-full overflow-x-hidden md:h-[400px]"
       onMouseEnter={() => {
         pausedRef.current = true;
       }}
@@ -234,6 +233,8 @@ const ArtCarousel = ({
           // The strip already shows the 800px-tall copy, sharp at this size
           placeholderSrc={getThumbnailUrl(images[zoom.index].key, images[zoom.index].bucket)}
           close={close}
+          onSwipe={go}
+          onRatio={(ratio) => refit(zoom.index, ratio)}
         />
       )}
     </div>

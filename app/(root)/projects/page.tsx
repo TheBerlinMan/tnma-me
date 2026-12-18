@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import R2Image from "../components/R2Image";
 import { useEffect, useState } from "react";
 import Lightbox from "../components/Lightbox";
 import ScrollToTop from "../components/ScrollToTop";
@@ -32,11 +32,6 @@ const SewingPage = () => {
     loadFiles();
   }, []);
 
-  const getImageUrl = (key: string) => {
-    return `/api/image?key=${encodeURIComponent(
-      key
-    )}&bucket=${encodeURIComponent(BUCKET)}`;
-  };
 
   const handleImageLoad = (index: number) => {
     setLoadedImages((prev) => new Set([...prev, index]));
@@ -75,8 +70,9 @@ const SewingPage = () => {
             onClick={() => openLightbox(index)}
             className="bg-gray-100 rounded-sm overflow-hidden relative h-[338px] w-[225px] cursor-pointer group"
           >
-            <Image
-              src={getImageUrl(imageKey)}
+            <R2Image
+              bucket={BUCKET}
+              imageKey={imageKey}
               alt={`Sewing ${index + 1}`}
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 25vw"
@@ -104,7 +100,7 @@ const SewingPage = () => {
         selectedIndex={selectedIndex}
         onClose={closeLightbox}
         onNavigate={setSelectedIndex}
-        getImageUrl={getImageUrl}
+        bucket={BUCKET}
       />
 
       {/* Scroll to top */}

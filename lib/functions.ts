@@ -11,25 +11,3 @@ export function getCurrentDateLong(): string {
 
   return `${month} ${day}, ${year}`;
 }
-
-export const getRandomColor = (prevColor: string = "") => {
-  const colors = [
-    'red-600',
-    'blue-600',
-    'green-600',
-    'yellow-500',
-    'purple-600',
-    'pink-600',
-    'orange-500',
-    'teal-600',
-    'indigo-600',
-    'rose-600'
-  ];
-
-  let newColor = colors[Math.floor(Math.random() * colors.length)];
-  // If a previous color exists and it's the same as the newColor, pick another one
-  while(newColor === prevColor) {
-    newColor = colors[Math.floor(Math.random() * colors.length)];
-  }
-  return newColor;
-};

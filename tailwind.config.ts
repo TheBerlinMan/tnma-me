@@ -1,6 +1,9 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+const GRAY_SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+/** A color read from a CSS variable of RGB channels, opacity modifiers kept. */
+const themed = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
 export default {
   darkMode: ["class"],
@@ -17,6 +20,15 @@ export default {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Light/dark mode: white, black and the grays are CSS variables
+        // (globals.css) that swap in dark mode, so every bg-white, text-black,
+        // border-gray-300... follows the theme. "fixed-" colors don't swap
+        // (dimmed backdrops, the old black lightbox).
+        white: themed("white"),
+        black: themed("black"),
+        gray: Object.fromEntries(GRAY_SHADES.map((shade) => [shade, themed(`gray-${shade}`)])),
+        "fixed-white": "#ffffff",
+        "fixed-black": "#000000",
       },
   		borderRadius: {
   			lg: 'var(--radius)',

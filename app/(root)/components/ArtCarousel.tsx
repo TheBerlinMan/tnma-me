@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { apiImageUrl, variantUrl } from "@/lib/r2-images";
+import { useImageZoom, ZoomOverlay } from "@/app/(root)/components/ImageZoom";
 
-const FRAME_HEIGHT = 300;
+const FRAME_HEIGHT = 400;
 const SCROLL_SPEED = 90; // pixels per second
 const FRAME_GAP = 18;
-const THUMBNAIL_HEIGHT = 600;
-const PLACEHOLDER_WIDTH = 280;
+const THUMBNAIL_HEIGHT = 800;
+const PLACEHOLDER_WIDTH = 375;
 const EAGER_IMAGE_COUNT = 6;
 
 export type CarouselSource = {
@@ -18,28 +20,52 @@ type CarouselImage = CarouselSource & {
   displayWidth: number;
 };
 
-const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
+const ArtCarousel = ({
+  images: sources,
+  onPick,
+}: {
+  images: CarouselSource[];
+  /** Admin edit mode: clicking an image picks it instead of zooming. */
+  onPick?: (bucket: string, key: string) => void;
+}) => {
   const [images, setImages] = useState<CarouselImage[]>(() =>
     sources.map((img) => ({ ...img, displayWidth: PLACEHOLDER_WIDTH }))
   );
-  const [expanded, setExpanded] = useState(false);
-  const [expandedIndex, setExpandedIndex] = useState(0);
-  const [scrolledAway, setScrolledAway] = useState(false);
-
+  const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const offsetRef = useRef(0);
   const rafRef = useRef<number>(0);
   const pausedRef = useRef(false);
+  // Paused while an image is open, so it can shrink back to where it was.
+  const zoomPausedRef = useRef(false);
   const stripWidthRef = useRef(0);
 
-  const getThumbnailUrl = useCallback((key: string, bucket: string) => {
-    return `/api/image?key=${encodeURIComponent(key)}&bucket=${encodeURIComponent(bucket)}&h=${THUMBNAIL_HEIGHT}&q=75`;
+  // Images whose pre-generated variant failed to load (uploaded since the last
+  // `npm run images`); these fall back to resizing on demand.
+  const [failedKeys, setFailedKeys] = useState<Set<string>>(() => new Set());
+
+  const markFailed = useCallback((key: string) => {
+    setFailedKeys((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   }, []);
 
-  const getFullImageUrl = useCallback((key: string, bucket: string) => {
-    return `/api/image?key=${encodeURIComponent(key)}&bucket=${encodeURIComponent(bucket)}`;
-  }, []);
+  const getThumbnailUrl = useCallback(
+    (key: string, bucket: string) =>
+      (failedKeys.has(key) ? null : variantUrl(bucket, key, "h800")) ??
+      apiImageUrl(bucket, key, { h: THUMBNAIL_HEIGHT, q: 75 }),
+    [failedKeys]
+  );
+
+  // A server-rendered image can fail before React attaches onError.
+  useEffect(() => {
+    trackRef.current
+      ?.querySelectorAll<HTMLImageElement>("img[data-key]")
+      .forEach((img) => {
+        if (img.complete && img.naturalWidth === 0 && img.dataset.key) {
+          markFailed(img.dataset.key);
+        }
+      });
+  }, [markFailed]);
 
   const handleImageLoad = useCallback(
     (key: string, naturalWidth: number, naturalHeight: number) => {
@@ -57,62 +83,37 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
     []
   );
 
-  const goNext = useCallback(() => {
-    if (images.length === 0) return;
-    setExpandedIndex((i) => (i + 1) % images.length);
-  }, [images.length]);
-
-  const goPrev = useCallback(() => {
-    if (images.length === 0) return;
-    setExpandedIndex((i) => (i - 1 + images.length) % images.length);
-  }, [images.length]);
-
-  useEffect(() => {
-    if (!expanded) return;
-    document.body.style.overflow = "hidden";
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
-      if (e.key === "ArrowRight") goNext();
-      if (e.key === "ArrowLeft") goPrev();
-    };
-    const handleWheel = () => setScrolledAway(true);
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("wheel", handleWheel);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("wheel", handleWheel);
-      pausedRef.current = false;
-    };
-  }, [expanded, goNext, goPrev]);
-
-  const dragStart = useRef<{ x: number; y: number } | null>(null);
-  const dragging = useRef(false);
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    dragStart.current = { x: e.clientX, y: e.clientY };
-    dragging.current = false;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, []);
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragStart.current) return;
-    const dx = Math.abs(e.clientX - dragStart.current.x);
-    if (dx > 10) dragging.current = true;
-  }, []);
-
-  const onPointerUp = useCallback(
-    (e: React.PointerEvent) => {
-      if (!dragStart.current) return;
-      const dx = e.clientX - dragStart.current.x;
-      dragStart.current = null;
-      if (Math.abs(dx) > 50) {
-        if (dx < 0) goNext();
-        else goPrev();
+  // Each image appears twice (the strip is doubled for the loop); use the
+  // copy that's most in view.
+  const visibleCopy = (index: number) => {
+    const container = containerRef.current?.getBoundingClientRect();
+    const copies = [...(trackRef.current?.querySelectorAll<HTMLElement>(`img[data-index="${index}"]`) ?? [])];
+    if (!container) return copies[0] ?? null;
+    let best: HTMLElement | null = null;
+    // How many pixels of it are in view (negative when it's off screen, so a
+    // copy is always picked even if none is showing)
+    let bestShown = -Infinity;
+    for (const el of copies) {
+      const r = el.getBoundingClientRect();
+      const shown = Math.min(r.right, container.right) - Math.max(r.left, container.left);
+      if (shown > bestShown) {
+        best = el;
+        bestShown = shown;
       }
-    },
-    [goNext, goPrev]
-  );
+    }
+    return best;
+  };
+
+  const { zoom, open, close, go, refit } = useImageZoom({
+    containerRef,
+    sourceFor: visibleCopy,
+    count: images.length,
+  });
+
+  // Hold the strip still from opening until the image has shrunk back.
+  useEffect(() => {
+    zoomPausedRef.current = zoom !== null;
+  }, [zoom]);
 
   useEffect(() => {
     if (!stripRef.current) return;
@@ -130,7 +131,7 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
   }, [images]);
 
   useEffect(() => {
-    if (expanded || images.length === 0) return;
+    if (images.length === 0) return;
 
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -144,7 +145,7 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
       lastTime = now;
 
       const stripWidth = stripWidthRef.current;
-      if (!pausedRef.current && trackRef.current && stripWidth > 0) {
+      if (!pausedRef.current && !zoomPausedRef.current && trackRef.current && stripWidth > 0) {
         offsetRef.current -= SCROLL_SPEED * dt;
         if (offsetRef.current <= -stripWidth) {
           offsetRef.current += stripWidth;
@@ -157,7 +158,7 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
 
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [expanded, images.length]);
+  }, [images.length]);
 
   const renderStrip = (stripKey: string) =>
     images.map((img, i) => (
@@ -165,10 +166,15 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
       <img
         key={`${stripKey}-${img.key}-${i}`}
         src={getThumbnailUrl(img.key, img.bucket)}
+        data-key={img.key}
+        data-index={i}
+        onError={() => markFailed(img.key)}
         alt=""
         width={img.displayWidth}
         height={FRAME_HEIGHT}
-        className="h-[300px] w-auto shrink-0 cursor-pointer block"
+        className={`h-full md:h-[400px] w-auto shrink-0 cursor-pointer block ${
+          onPick ? "transition-opacity hover:opacity-60" : ""
+        }`}
         style={{ marginLeft: i === 0 ? 0 : FRAME_GAP }}
         draggable={false}
         loading={i < EAGER_IMAGE_COUNT ? "eager" : "lazy"}
@@ -182,26 +188,25 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
           )
         }
         onClick={() => {
-          setExpandedIndex(i);
-          setScrolledAway(false);
-          setExpanded(true);
+          if (onPick) return onPick(img.bucket, img.key);
+          zoomPausedRef.current = true;
+          open(i);
         }}
       />
     ));
 
   if (images.length === 0) {
     return (
-      <div
-        className="w-full animate-pulse"
-        style={{ height: FRAME_HEIGHT }}
-      />
+      <div className="h-full w-full animate-pulse md:h-[400px]" />
     );
   }
 
+  // 400px tall from md up; on small screens, the full height of the space
+  // it's given (the phone's height below the logo).
   return (
     <div
-      className="relative w-full overflow-x-hidden"
-      style={{ height: FRAME_HEIGHT }}
+      ref={containerRef}
+      className="relative h-full w-full overflow-x-hidden md:h-[400px]"
       onMouseEnter={() => {
         pausedRef.current = true;
       }}
@@ -221,49 +226,16 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
           {renderStrip("b")}
         </div>
       </div>
-      {expanded && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-12 md:p-20 touch-none select-none"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!dragging.current) setExpanded(false);
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-        >
-          <div className="flex flex-col items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={getFullImageUrl(images[expandedIndex].key, images[expandedIndex].bucket)}
-              alt=""
-              className={`object-contain pointer-events-none max-w-[60vw] max-h-[60vh] md:max-w-[65vw] md:max-h-[65vh] transition-opacity duration-300 ${scrolledAway ? "opacity-40" : "opacity-100"}`}
-              draggable={false}
-            />
-            <div className="flex items-center justify-center gap-1">
-              <button
-                className="text-white/50 hover:text-white transition-colors text-2xl leading-none px-1"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  goPrev();
-                }}
-                aria-label="Previous image"
-              >
-                &#8249;
-              </button>
-              <button
-                className="text-white/50 hover:text-white transition-colors text-2xl leading-none px-1"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  goNext();
-                }}
-                aria-label="Next image"
-              >
-                &#8250;
-              </button>
-            </div>
-          </div>
-        </div>
+      {zoom && (
+        <ZoomOverlay
+          zoom={zoom}
+          total={images.length}
+          // The strip already shows the 800px-tall copy, sharp at this size
+          placeholderSrc={getThumbnailUrl(images[zoom.index].key, images[zoom.index].bucket)}
+          close={close}
+          onSwipe={go}
+          onRatio={(ratio) => refit(zoom.index, ratio)}
+        />
       )}
     </div>
   );

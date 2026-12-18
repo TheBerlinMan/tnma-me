@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import R2Image from "../../../components/R2Image";
 import { useEffect, useState } from "react";
 import Lightbox from "../../../components/Lightbox";
 import ScrollToTop from "../../../components/ScrollToTop";
@@ -32,9 +32,6 @@ const IndexPage = () => {
     loadFiles();
   }, []);
 
-  const getImageUrl = (key: string) => {
-    return `/api/image?key=${encodeURIComponent(key)}&bucket=${encodeURIComponent(BUCKET)}`;
-  };
 
   const handleImageLoad = (index: number) => {
     setLoadedImages((prev) => new Set([...prev, index]));
@@ -80,8 +77,9 @@ const IndexPage = () => {
             onClick={() => openLightbox(index)}
             className="bg-gray-100 rounded-sm overflow-hidden relative h-[235px] w-[167px] cursor-pointer group"
           >
-            <Image
-              src={getImageUrl(imageKey)}
+            <R2Image
+              bucket={BUCKET}
+              imageKey={imageKey}
               alt={`Cangalha ${index + 1}`}
               fill
               sizes="167px"
@@ -110,7 +108,7 @@ const IndexPage = () => {
         selectedIndex={selectedIndex}
         onClose={closeLightbox}
         onNavigate={setSelectedIndex}
-        getImageUrl={getImageUrl}
+        bucket={BUCKET}
       />
 
       {/* Scroll to top */}

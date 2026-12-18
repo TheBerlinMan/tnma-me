@@ -2,10 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
 body {
-  color: #000000;
-  background: #ffffff;
+  overscroll-behavior: none;
+}
+
+body {
+  color: rgb(var(--black));
+  background: rgb(var(--white));
   font-family: var(--font-jost);
+}
+
+/* Light/dark mode. Tailwind's white, black and grays read these (see
+   tailwind.config.ts). Light: Tailwind's own values, unchanged. Dark: a
+   near-black (#1c1c1c) in place of white, off-white in place of black, and the
+   grays stepping from the background towards the text (neutral, without the
+   light grays' blue tint). The theme is the .dark class on <html>, set before
+   the page shows (app/layout.tsx) and switched by ThemeToggle. */
+:root {
+  color-scheme: light;
+  --white: 255 255 255;
+  --black: 0 0 0;
+  --gray-50: 249 250 251;
+  --gray-100: 243 244 246;
+  --gray-200: 229 231 235;
+  --gray-300: 209 213 219;
+  --gray-400: 156 163 175;
+  --gray-500: 107 114 128;
+  --gray-600: 75 85 99;
+  --gray-700: 55 65 81;
+  --gray-800: 31 41 55;
+  --gray-900: 17 24 39;
+  --gray-950: 3 7 18;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --white: 28 28 28;
+  --black: 240 240 240;
+  --gray-50: 33 33 33;
+  --gray-100: 40 40 40;
+  --gray-200: 52 52 52;
+  --gray-300: 105 105 105; /* form field and button borders */
+  --gray-400: 110 110 110;
+  --gray-500: 160 160 160;
+  --gray-600: 195 195 195;
+  --gray-700: 215 215 215;
+  --gray-800: 228 228 228;
+  --gray-900: 236 236 236;
+  --gray-950: 245 245 245;
+}
+
+/* Switching theme (ThemeToggle): a slow, gentle crossfade between the two,
+   rather than the browser's quick default. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 700ms;
+  animation-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 @layer base {
@@ -37,10 +90,112 @@ body {
   animation: fadeIn 1s ease-in;
 }
 
-.hover-text-custom:hover {
-  color: var(--hover-color);
+/* The mobile nav menu opening: the white fades in gently, then the links and
+   icons drift up a few pixels into place as they fade in. */
+@keyframes menuRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.hover-border-custom:hover {
-  border-color: var(--hover-color);
+.menu-in[open] {
+  animation: fadeIn 350ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.menu-in[open] .menu-rise {
+  animation: menuRise 500ms cubic-bezier(0.2, 0, 0, 1) 100ms both;
+}
+
+/* Closing: the same in reverse. The links and icons sink and fade first,
+   then the white fades out (350ms in all: MENU_CLOSE_MS in NavLayout.tsx). */
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes menuSink {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.menu-in.menu-out[open] {
+  animation: fadeOut 350ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
+}
+
+.menu-in.menu-out[open] .menu-rise {
+  animation: menuSink 250ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-in[open],
+  .menu-in[open] .menu-rise {
+    animation: none;
+  }
+}
+
+/* Switching between the landing carousel and the nav sections: the
+   two sections move as one reel, the new one rising from below and pushing
+   the old one up and out, then slowing to a stop exactly in place (no
+   overshoot past the top, no bounce). Both keyframes use the same timing,
+   with the old section offset one full section height plus --reel-gap above
+   the new one, so they stay exactly that far apart the whole way (the same
+   8px as the gap between grid thumbnails). No blur or other filter, so the
+   images stay sharp while they move. The new section ends on `none` so no
+   transform is left on it afterwards (one would trap its full-screen image
+   viewer). */
+@keyframes slotOut {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(-100% - var(--reel-gap)));
+  }
+}
+
+@keyframes slotIn {
+  from {
+    transform: translateY(calc(100% + var(--reel-gap)));
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Same duration for both, so they stay in step. */
+.slot-out,
+.slot-in {
+  /* Keep equal to GAP in GalleryGrid.tsx */
+  --reel-gap: 8px;
+}
+
+.slot-out {
+  animation: slotOut 1000ms cubic-bezier(0.6, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+.slot-in {
+  animation: slotIn 1000ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+/* Scrollable, but without a visible scrollbar (like the carousel). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

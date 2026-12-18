@@ -20,7 +20,14 @@ type CarouselImage = CarouselSource & {
   displayWidth: number;
 };
 
-const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
+const ArtCarousel = ({
+  images: sources,
+  onPick,
+}: {
+  images: CarouselSource[];
+  /** Admin edit mode: clicking an image picks it instead of zooming. */
+  onPick?: (bucket: string, key: string) => void;
+}) => {
   const [images, setImages] = useState<CarouselImage[]>(() =>
     sources.map((img) => ({ ...img, displayWidth: PLACEHOLDER_WIDTH }))
   );
@@ -164,7 +171,9 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
         alt=""
         width={img.displayWidth}
         height={FRAME_HEIGHT}
-        className="h-[400px] w-auto shrink-0 cursor-pointer block"
+        className={`h-[400px] w-auto shrink-0 cursor-pointer block ${
+          onPick ? "transition-opacity hover:opacity-60" : ""
+        }`}
         style={{ marginLeft: i === 0 ? 0 : FRAME_GAP }}
         draggable={false}
         loading={i < EAGER_IMAGE_COUNT ? "eager" : "lazy"}
@@ -178,6 +187,7 @@ const ArtCarousel = ({ images: sources }: { images: CarouselSource[] }) => {
           )
         }
         onClick={() => {
+          if (onPick) return onPick(img.bucket, img.key);
           zoomPausedRef.current = true;
           open(i);
         }}

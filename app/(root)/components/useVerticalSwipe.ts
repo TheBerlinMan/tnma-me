@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { dialogOpen } from "@/lib/dialog-open";
 
 // How far a swipe has to travel before it counts, in pixels of scroll.
 const THRESHOLD = 40;
@@ -57,8 +58,8 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
 
     const onWheel = (e: WheelEvent) => {
       // Pinch-zoom arrives as a wheel event with ctrlKey; sideways swipes
-      // belong to the grids.
-      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      // belong to the grids; with a popup open, scrolling is the popup's.
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || dialogOpen()) return;
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // lines → px
       const speed = Math.abs(dy);
       const direction = dy > 0 ? 1 : -1;
@@ -104,7 +105,7 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
       // modified arrows (selecting text, jumping to the top) keep their job.
       if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (target?.closest("input, textarea, select, [contenteditable]") || dialogOpen()) return;
       const dy = e.key === "ArrowDown" ? 1 : -1;
       if (scrollsInside(target, dy)) return;
       e.preventDefault();

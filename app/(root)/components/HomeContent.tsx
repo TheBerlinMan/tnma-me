@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import ArtCarousel, { type CarouselSource } from "@/app/(root)/components/ArtCarousel";
 import Icons from "@/app/(root)/components/Icons";
 import NavLayout from "@/app/(root)/components/NavLayout";
@@ -9,7 +9,10 @@ import AboutSection, { ABOUT_PHOTO } from "@/app/(root)/components/AboutSection"
 import ContactSection from "@/app/(root)/components/ContactSection";
 import SupportSection from "@/app/(root)/components/SupportSection";
 import { useVerticalSwipe } from "@/app/(root)/components/useVerticalSwipe";
-import { sectionHref, sectionOrder, type GalleryView, type SectionView } from "@/lib/galleries";
+import { galleryViews, sectionHref, sectionOrder, type GalleryView, type SectionView } from "@/lib/galleries";
+import { dialogOpen } from "@/lib/dialog-open";
+import type { EditTarget } from "@/app/admin/EditModal";
+import type AdminToolsComponent from "@/app/admin/AdminTools";
 
 export type GalleryImages = { bucket: string; keys: string[] };
 
@@ -23,9 +26,19 @@ type HomeContentProps = {
   /** Every image of each gallery, in gallery order. */
   galleries: Record<GalleryView, GalleryImages>;
   initialView: HomeView;
+  /** The page's own path (/ or /admin), which its links and address keep. */
+  homeHref?: string;
+  /** Admin mode (/admin, behind the password): adds the admin tools. */
+  admin?: boolean;
 };
 
-const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProps) => {
+const HomeContent = ({
+  carouselImages,
+  galleries,
+  initialView,
+  homeHref = "/",
+  admin = false,
+}: HomeContentProps) => {
   const [view, setView] = useState<HomeView>(initialView);
   // The section on its way out, kept on screen while it rolls away.
   const [leaving, setLeaving] = useState<HomeView | null>(null);
@@ -37,6 +50,34 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
   const [pending, setPending] = useState<HomeView | null>(null);
   // Where the reel is headed once any queued switch has run.
   const target = pending ?? view;
+
+  // Admin mode only: the upload popup; edit mode (the pencil), in which
+  // clicking a photo opens its details instead of zooming; and the photo
+  // being edited.
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const pick = editMode ? (bucket: string, key: string) => setEditing({ bucket, key }) : undefined;
+
+  // The admin popups' code, fetched only in admin mode, so the public page
+  // never downloads it.
+  const [AdminTools, setAdminTools] = useState<ComponentType<
+    React.ComponentProps<typeof AdminToolsComponent>
+  > | null>(null);
+  useEffect(() => {
+    if (!admin) return;
+    import("@/app/admin/AdminTools").then((m) => setAdminTools(() => m.default));
+  }, [admin]);
+
+  // Escape leaves edit mode (once no popup is open: Escape closes that first).
+  useEffect(() => {
+    if (!editMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !dialogOpen()) setEditMode(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editMode]);
 
   // Once the page has settled, fetch the About photo and the first screenful
   // of every gallery, so a section has its images the moment it rolls in
@@ -81,7 +122,7 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
   // same view.
   const show = (next: HomeView) => {
     goTo(next);
-    window.history.replaceState(null, "", next === "carousel" ? "/" : sectionHref(next));
+    window.history.replaceState(null, "", next === "carousel" ? homeHref : sectionHref(next, homeHref));
   };
 
   // Clicking a section opens it in the carousel's place; clicking it again
@@ -100,7 +141,7 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
   const renderView = (v: HomeView) => {
     switch (v) {
       case "carousel":
-        return <ArtCarousel images={carouselImages} />;
+        return <ArtCarousel images={carouselImages} onPick={pick} />;
       case "about":
         return <AboutSection />;
       case "contact":
@@ -110,7 +151,7 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
       case "commission":
         return <ContactSection variant="commission" />;
       default:
-        return <GalleryGrid bucket={galleries[v].bucket} images={galleries[v].keys} />;
+        return <GalleryGrid bucket={galleries[v].bucket} images={galleries[v].keys} onPick={pick} />;
     }
   };
 
@@ -123,9 +164,11 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
       activeSection={target === "carousel" ? undefined : target}
       onSectionClick={toggleSection}
       onLogoClick={() => goTo("carousel")}
+      homeHref={homeHref}
     >
       {/* Carousel, or the open section in its place, with the icons stacked
-          at its bottom right */}
+          at its bottom right (and in admin mode, the admin tools at its top
+          right) */}
       <div className="flex flex-row items-end gap-4 md:gap-6">
         {/* The window the sections roll through */}
         <div className="relative min-w-0 flex-1 overflow-hidden">
@@ -155,8 +198,27 @@ const HomeContent = ({ carouselImages, galleries, initialView }: HomeContentProp
             );
           })}
         </div>
-        <Icons />
+        <Icons
+          admin={admin}
+          onUpload={() => {
+            setEditMode(false);
+            setUploadOpen(true);
+          }}
+          onEdit={() => setEditMode((on) => !on)}
+          editActive={editMode}
+        />
       </div>
+      {admin && AdminTools && (
+        <AdminTools
+          uploadOpen={uploadOpen}
+          onCloseUpload={() => setUploadOpen(false)}
+          defaultGallery={(galleryViews as string[]).includes(target) ? (target as GalleryView) : "photography"}
+          onUploaded={(gallery) => show(gallery)}
+          editMode={editMode}
+          editing={editing}
+          onCloseEdit={() => setEditing(null)}
+        />
+      )}
     </NavLayout>
   );
 };

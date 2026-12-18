@@ -134,7 +134,8 @@ const ContactSection = ({ variant = "contact" }: { variant?: keyof typeof varian
   };
 
   return (
-    <div className="h-[400px] max-w-md font-light">
+    // Centred side to side in the space from lg up, like About.
+    <div className="h-[400px] max-w-md font-light lg:mx-auto">
       {sent ? (
         <p>Thank you! Your message has been sent.</p>
       ) : (

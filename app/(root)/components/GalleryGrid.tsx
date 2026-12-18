@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { useImageZoom, ZoomOverlay } from "@/app/(root)/components/ImageZoom";
+import { dialogOpen } from "@/lib/dialog-open";
 import {
   sectionImageFallbackUrl,
   sectionImageUrl,
@@ -35,9 +36,18 @@ const ARROW_STEP = COLUMN * 3;
  * arrow over the bottom-right image (veiled, so the photo shows through)
  * moves it on a screenful. Clicking an image
  * grows it out of its cell to fill the grid's space; clicking it again (or
- * Escape) shrinks it back (see ImageZoom).
+ * Escape) shrinks it back (see ImageZoom). With `onPick` (admin edit mode),
+ * clicking an image picks it instead.
  */
-const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) => {
+const GalleryGrid = ({
+  bucket,
+  images,
+  onPick,
+}: {
+  bucket: string;
+  images: string[];
+  onPick?: (bucket: string, key: string) => void;
+}) => {
   const outerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +112,7 @@ const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) =
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (target?.closest("input, textarea, select, [contenteditable]") || dialogOpen()) return;
       e.preventDefault();
       scrollerRef.current?.scrollBy({
         left: e.key === "ArrowRight" ? ARROW_STEP : -ARROW_STEP,
@@ -151,9 +161,11 @@ const GalleryGrid = ({ bucket, images }: { bucket: string; images: string[] }) =
                 key={key}
                 type="button"
                 data-index={i}
-                onClick={() => open(i)}
-                aria-label={`Open image ${i + 1}`}
-                className="relative snap-start overflow-hidden rounded-sm bg-gray-100 cursor-pointer"
+                onClick={() => (onPick ? onPick(bucket, key) : open(i))}
+                aria-label={onPick ? `Edit image ${i + 1}` : `Open image ${i + 1}`}
+                className={`relative snap-start overflow-hidden rounded-sm bg-gray-100 cursor-pointer ${
+                  onPick ? "transition-opacity hover:opacity-60" : ""
+                }`}
               >
                 {/* A plain img with a fixed URL, so the copy fetched ahead of
                     time (see preloadThumbnails) is reused as-is */}

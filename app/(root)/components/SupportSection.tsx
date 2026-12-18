@@ -5,10 +5,11 @@ const SUPPORT_URL = "#";
 
 /**
  * Support, shown in the carousel's place: a few words and a button out to the
- * donation page, exactly the carousel's 400px tall.
+ * donation page, exactly the carousel's 400px tall, centred side to side in
+ * the space from lg up (like About).
  */
 const SupportSection = () => (
-  <div className="flex h-[400px] max-w-md flex-col gap-3 font-light text-black">
+  <div className="flex h-[400px] max-w-md flex-col gap-3 font-light text-black lg:mx-auto">
     {/* TODO: placeholder text */}
     <p>
       If you like what I make and want to see more of it, you can support my

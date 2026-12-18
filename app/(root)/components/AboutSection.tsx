@@ -5,8 +5,9 @@ import { useLayoutEffect, useRef } from "react";
 // About me, shown in the carousel's place. Exactly the carousel's 400px tall:
 // the photo on the left fills the height, and the text on the right runs the
 // full height, narrowed until it does (and scrolls if it runs longer even at
-// full width, on narrower desktops). Below lg there's no room side by side,
-// so the photo and text stack inside the same 400px box, which scrolls.
+// full width, on narrower desktops); the pair sits centred in the space.
+// Below lg there's no room side by side, so the photo and text stack inside
+// the same 400px box, which scrolls.
 
 export const ABOUT_PHOTO = "/about.webp";
 
@@ -75,7 +76,7 @@ const AboutSection = () => {
   return (
     <div
       ref={outerRef}
-      className="no-scrollbar flex h-[400px] flex-col gap-8 overflow-y-auto lg:flex-row lg:gap-12 lg:overflow-visible"
+      className="no-scrollbar flex h-[400px] flex-col gap-8 overflow-y-auto lg:flex-row lg:justify-center lg:gap-12 lg:overflow-visible"
     >
       {/* A plain img so the copy fetched ahead of time is reused as-is */}
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import React from "react";
+import { Pencil, Upload } from "lucide-react";
 import {
   getRandomColor,
 } from "@/lib/functions";
@@ -75,7 +76,22 @@ const ChessIcon = ({ size, className, style, onMouseEnter }: Omit<SocialIconProp
   </svg>
 );
 
-const Icons = () => {
+type IconsProps = {
+  /** Admin mode (/admin): Upload and Edit at the top of the column, the
+   * social icons still at the bottom. */
+  admin?: boolean;
+  onUpload?: () => void;
+  onEdit?: () => void;
+  /** Edit mode is on: the pencil shows pressed. */
+  editActive?: boolean;
+};
+
+/**
+ * The column of icons beside the content: the social links, stacked at its
+ * bottom; in admin mode, with Upload and Edit at its top, the column then
+ * running the content's full height.
+ */
+const Icons = ({ admin = false, onUpload, onEdit, editActive = false }: IconsProps) => {
   // Start with an empty object so that SSR always renders a stable value.
   const [hoverColors, setHoverColors] = useState<Record<string, string>>({});
 
@@ -86,6 +102,8 @@ const Icons = () => {
       github: getRandomColor(),
       x: getRandomColor(),
       chess: getRandomColor(),
+      upload: getRandomColor(),
+      edit: getRandomColor(),
     });
   }, []);
 
@@ -98,8 +116,10 @@ const Icons = () => {
 
   const iconLinkClass = "inline-flex h-6 w-6 items-center justify-center";
   const iconClass = "block transition-colors hover-text-custom";
+  const hoverStyle = (name: string) =>
+    ({ "--hover-color": `var(--${hoverColors[name] || "blue-600"})` }) as React.CSSProperties;
 
-  return (
+  const social = (
     <div className="flex flex-col items-center gap-2.5 text-black">
       <Link href="https://www.instagram.com/im.tnma" target="_blank" className={iconLinkClass}>
         <InstagramIcon
@@ -157,6 +177,45 @@ const Icons = () => {
           }
         />
       </Link>
+    </div>
+  );
+
+  if (!admin) return social;
+
+  // `active` (the pencil while edit mode is on): white on a black disc.
+  const adminButton = (
+    name: string,
+    label: string,
+    Icon: typeof Upload,
+    onClick?: () => void,
+    active?: boolean
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      className={`${iconLinkClass} cursor-pointer rounded-full transition-colors ${active ? "bg-black text-white" : ""}`}
+      onMouseEnter={() => handleMouseEnter(name)}
+    >
+      <Icon
+        size={active ? 14 : ICON_SIZE}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className={active ? "block" : iconClass}
+        style={active ? undefined : hoverStyle(name)}
+      />
+    </button>
+  );
+
+  return (
+    <div className="flex flex-col items-center justify-between self-stretch text-black">
+      <div className="flex flex-col items-center gap-2.5">
+        {adminButton("upload", "Upload", Upload, onUpload)}
+        {adminButton("edit", editActive ? "Stop editing" : "Edit", Pencil, onEdit, editActive)}
+      </div>
+      {social}
     </div>
   );
 };

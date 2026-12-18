@@ -18,10 +18,12 @@ type NavLayoutProps = {
   onSectionClick: (section: SectionView) => void;
   activeSection?: SectionView;
   onLogoClick?: () => void;
+  /** The page's own path (/ or /admin), which the links point under. */
+  homeHref?: string;
 };
 
 /**
- * The landing page shell: the left-hand nav (logo, about/contact, makings)
+ * The landing page shell: the left-hand nav (logo, makings, about/contact)
  * beside the carousel or whichever section is open in its place.
  */
 const NavLayout = ({
@@ -29,13 +31,14 @@ const NavLayout = ({
   onSectionClick,
   activeSection,
   onLogoClick,
+  homeHref = "/",
 }: NavLayoutProps) => {
   // A real link (so it can be opened in a new tab or shared), but a plain
   // click opens the section in place.
   const sectionLink = (section: SectionView, label: string) => (
     <Link
       key={section}
-      href={sectionHref(section)}
+      href={sectionHref(section, homeHref)}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -87,20 +90,20 @@ const NavLayout = ({
           stretch to the content's height and the links can sit at its bottom;
           the page then centers it vertically. */}
       <div className="flex-1 md:flex-none flex flex-col md:flex-row md:gap-16">
-        {/* Left column: logo and (from md up) About, Contact, Support and
-            Commission at the top; the makings links at the bottom, level with
+        {/* Left column: logo and (from md up) the makings links at the top;
+            About, Contact, Support and Commission at the bottom, level with
             the content's bottom edge */}
         <div className="flex flex-col md:shrink-0">
-          <Header onLogoClick={onLogoClick} />
-          <div className="hidden md:block fade-in">{aboutContact}</div>
-          <div className="hidden md:block mt-auto fade-in">{makings}</div>
+          <Header onLogoClick={onLogoClick} logoHref={homeHref} />
+          <div className="hidden md:block fade-in">{makings}</div>
+          <div className="hidden md:block mt-auto fade-in">{aboutContact}</div>
         </div>
         {/* Right column: the page's content (the links drop below it on small screens) */}
         <div className="min-w-0 flex-1 flex flex-col fade-in">
           {children}
           <div className="md:hidden mt-12">
-            <div className="mb-6">{aboutContact}</div>
-            {makings}
+            <div className="mb-6">{makings}</div>
+            {aboutContact}
           </div>
         </div>
       </div>

@@ -21,7 +21,10 @@ const palette = [
 
 const randomIndex = () => Math.floor(Math.random() * palette.length);
 
-const Header = ({ onLogoClick }: { onLogoClick?: () => void } = {}) => {
+const Header = ({
+  onLogoClick,
+  logoHref = "/",
+}: { onLogoClick?: () => void; logoHref?: string } = {}) => {
   const [colorIndex, setColorIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
 
@@ -41,7 +44,7 @@ const Header = ({ onLogoClick }: { onLogoClick?: () => void } = {}) => {
     <header className="mb-8">
       <div className="inline-block cursor-pointer">
         <Link
-          href="/"
+          href={logoHref}
           aria-label="TNMA"
           onClick={onLogoClick}
           onMouseEnter={handleEnter}

@@ -149,8 +149,10 @@ body {
 }
 
 /* Switching between the landing carousel and the nav sections: the
-   two sections move as one reel, the new one rising from below and pushing
-   the old one up and out, then slowing to a stop exactly in place (no
+   two sections move as one reel. Moving down the nav (--reel-dir: 1, set in
+   HomeContent) the new one rises from below and pushes the old one up and
+   out; moving up it (--reel-dir: -1) the new one drops in from above and
+   pushes the old one down, then slowing to a stop exactly in place (no
    overshoot past the top, no bounce). Both keyframes use the same timing,
    with the old section offset one full section height plus --reel-gap above
    the new one, so they stay exactly that far apart the whole way (the same
@@ -163,13 +165,13 @@ body {
     transform: translateY(0);
   }
   to {
-    transform: translateY(calc(-100% - var(--reel-gap)));
+    transform: translateY(calc((-100% - var(--reel-gap)) * var(--reel-dir, 1)));
   }
 }
 
 @keyframes slotIn {
   from {
-    transform: translateY(calc(100% + var(--reel-gap)));
+    transform: translateY(calc((100% + var(--reel-gap)) * var(--reel-dir, 1)));
   }
   to {
     transform: none;

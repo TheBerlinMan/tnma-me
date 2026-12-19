@@ -4,7 +4,11 @@ import { useEffect, useRef } from "react";
 import { dialogOpen } from "@/lib/dialog-open";
 
 // How far a swipe has to travel before it counts, in pixels of scroll.
-const THRESHOLD = 40;
+const THRESHOLD = 60;
+// After a switch, nothing else can switch for this long: a single swipe's
+// speed wobbles while the fingers are still moving, and that wobble used to
+// pass for a new swipe and skip a second section. Its events are swallowed.
+const LOCK_MS = 450;
 // A swipe is over once the scroll events (including the trackpad's coasting
 // after the fingers lift) have stopped for this long.
 const QUIET_MS = 200;
@@ -13,7 +17,7 @@ const QUIET_MS = 200;
 // slows, so speeding up from its slowest by this much (3x, and at least
 // SURGE_MIN px) means fingers are moving again.
 const SURGE_FACTOR = 3;
-const SURGE_MIN = 10;
+const SURGE_MIN = 20;
 
 /** Whether something under the pointer (or the page) would scroll this way. */
 function scrollsInside(target: EventTarget | null, dy: number): boolean {
@@ -42,10 +46,12 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
     let travelled = 0;
     // The direction this gesture already switched in (0 if it hasn't yet).
     let handled: 0 | 1 | -1 = 0;
-    // Since it switched: the fastest event, and the slowest once it began
+    // Since the lock ended: the fastest event, and the slowest once it began
     // coasting (fallen to half the fastest).
     let peak = 0;
     let floor = Infinity;
+    // When the last switch happened (for LOCK_MS).
+    let switchedAt = 0;
     let quiet: ReturnType<typeof setTimeout> | undefined;
     // Trackpad swiping is for the desktop layout only (Tailwind's md and up);
     // on the mobile layout the wheel just scrolls the page.
@@ -68,6 +74,13 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
       const direction = dy > 0 ? 1 : -1;
 
       if (handled) {
+        if (e.timeStamp - switchedAt < LOCK_MS) {
+          // Too soon after the switch to be a new swipe: swallow it, and
+          // only start watching the coasting's speed once the lock is over.
+          e.preventDefault();
+          endSoon();
+          return;
+        }
         const fresh =
           direction !== handled ||
           (floor < Infinity && speed >= Math.max(floor * SURGE_FACTOR, floor + SURGE_MIN));
@@ -96,8 +109,9 @@ export function useVerticalSwipe(onSwipe: (direction: 1 | -1) => void) {
       travelled += dy;
       if (Math.abs(travelled) >= THRESHOLD) {
         handled = direction;
-        peak = speed;
+        peak = 0;
         floor = Infinity;
+        switchedAt = e.timeStamp;
         onSwipeRef.current(direction);
       }
     };

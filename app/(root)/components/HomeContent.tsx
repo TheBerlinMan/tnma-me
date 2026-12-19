@@ -48,6 +48,10 @@ const HomeContent = ({
   const [leaving, setLeaving] = useState<HomeView | null>(null);
   // No entrance animation on first load, only when switching.
   const [switched, setSwitched] = useState(false);
+  // Which way the reel runs: 1 when moving down the nav (the new section
+  // rises from below), -1 when moving up it (the new section drops in from
+  // above). The carousel counts as above every section.
+  const [direction, setDirection] = useState<1 | -1>(1);
   // A section clicked while a switch is still moving. It runs when the current
   // switch lands, rather than reversing the reel halfway (which made the two
   // sections jump and trade places).
@@ -104,6 +108,7 @@ const HomeContent = ({
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setLeaving(reducedMotion ? null : from);
     setSwitched(!reducedMotion);
+    setDirection(swipeOrder.indexOf(next) > swipeOrder.indexOf(from) ? 1 : -1);
     setView(next);
   };
 
@@ -180,7 +185,10 @@ const HomeContent = ({
         {/* The window the sections roll through. On small screens it's as tall
             as the space left (never less than the sections' 400px), and each
             section is laid over it, so the carousel can fill it. */}
-        <div className="relative min-w-0 flex-1 overflow-hidden max-md:min-h-[400px] max-md:self-stretch">
+        <div
+          className="relative min-w-0 flex-1 overflow-hidden max-md:min-h-[400px] max-md:self-stretch"
+          style={{ "--reel-dir": direction } as React.CSSProperties}
+        >
           {shown.map((v) => {
             const isLeaving = v !== view;
             return (
